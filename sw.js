@@ -1,4 +1,4 @@
-const CACHE_NAME = 'spice-pos-v6.1.5';
+const CACHE_NAME = 'spice-pos-v6.1.8';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -25,7 +25,7 @@ const ASSETS_TO_CACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[ServiceWorker] Caching offline app shell v6.1.5');
+      console.log('[ServiceWorker] Caching offline app shell v6.1.8');
       return Promise.all(
         ASSETS_TO_CACHE.map((url) =>
           cache.add(url).catch((err) => {
