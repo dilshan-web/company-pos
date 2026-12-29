@@ -26387,14 +26387,14 @@ const GPS = {
 
     // Listen for phone wake-up / network reconnect to instantly refresh GPS
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && typeof Auth !== 'undefined' && Auth.currentUser) {
+      if (!document.hidden && typeof Auth !== 'undefined' && Auth.currentUser && this.isTrackableUser(Auth.currentUser)) {
         this.startTracking();
         this.requestImmediateFix();
       }
     });
 
     window.addEventListener('online', () => {
-      if (typeof Auth !== 'undefined' && Auth.currentUser) {
+      if (typeof Auth !== 'undefined' && Auth.currentUser && this.isTrackableUser(Auth.currentUser)) {
         this.startTracking();
         this.requestImmediateFix();
       }
@@ -26434,10 +26434,9 @@ const GPS = {
     try {
       if (typeof db !== 'undefined' && db.repLocations && user) {
         const tenantId = (user.tenantId) ? user.tenantId : (typeof getActiveTenantId === 'function' ? getActiveTenantId() : 1) || 1;
-        const cleanUsername = String(user.username || user.id).toLowerCase().replace(/[^a-z0-9]/g, '_');
-        const docId = `rep_${cleanUsername}`;
-        // Use cached last position if available, otherwise write zeros (admin will see Online badge)
-        const cachedPos = this.currentPos;
+        const docId = `rep_id_${String(user.id || user.username).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+        // Only send cached position if it is fresh (< 5 minutes old); otherwise let admin see "GPS Locating..." until real fix arrives
+        const cachedPos = (this.currentPos && this.currentPos.timestamp && (Date.now() - this.currentPos.timestamp < 300000)) ? this.currentPos : null;
         const beaconPayload = {
           id: docId,
           tenantId,
@@ -26451,6 +26450,7 @@ const GPS = {
           speed: 0,
           heading: 0,
           isOnline: true,
+          gpsFixTimestamp: cachedPos ? cachedPos.timestamp : 0,
           loginAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
           timestamp: Date.now()
@@ -26570,10 +26570,11 @@ const GPS = {
         this.requestImmediateFix();
       }
 
-      // Automatically sync live location ONLY for Sales Rep & Delivery Driver
-      if (this.currentPos && this.isTrackableUser(user)) {
+      // Automatically sync live location ONLY for Sales Rep & Delivery Driver when a genuine GPS fix arrived recently (< 2 min)
+      const fixAgeMs = this.lastPositionTime > 0 ? (now - this.lastPositionTime) : Infinity;
+      if (this.currentPos && this.isTrackableUser(user) && fixAgeMs < 120000) {
         // If device has been stationary (no new position updates) for > 10 seconds, set speed to 0 (halted/stopped)
-        if (now - this.lastPositionTime > 10000 && this.currentPos.speed > 0) {
+        if (fixAgeMs > 10000 && this.currentPos.speed > 0) {
           this.currentPos.speed = 0;
         }
         this.syncLiveLocation(this.currentPos);
@@ -26609,7 +26610,7 @@ const GPS = {
             resolve(this.currentPos);
           }
         },
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
       );
     });
   },
@@ -26620,9 +26621,15 @@ const GPS = {
     const lng = Number(coords.longitude.toFixed(7));
     const accuracy = Math.round(coords.accuracy || 5);
 
-    // If accuracy is ultra-coarse (>2000m) in ISP zone and we already have a better fix, ignore desktop IP fallback
+    // Reject ultra-coarse desktop IP fallback (>2000m) in Colombo ISP zone if we already have a real fix
     const isColomboIpFallback = (lat >= 6.8 && lat <= 7.15 && lng >= 79.75 && lng <= 80.05 && accuracy > 2000);
     if (isColomboIpFallback && this.currentPos && this.currentPos.lat && (this.currentPos.lat > 7.5 || this.currentPos.isManual)) {
+      return;
+    }
+    // Reject noisy cell-tower jumps (>250m) if we already have an accurate GPS fix (<=100m) within the last 5 minutes
+    const prevFixRecent = this.currentPos && this.currentPos.timestamp && (Date.now() - this.currentPos.timestamp < 300000);
+    if (prevFixRecent && Number(this.currentPos.accuracy || 999) <= 100 && accuracy > 250) {
+      console.log(`[GPS] Ignoring noisy tower fix (±${accuracy}m); keeping accurate fix (±${this.currentPos.accuracy}m)`);
       return;
     }
 
@@ -26851,8 +26858,7 @@ const GPS = {
       const user = Auth.currentUser;
       const tenantId = (user && user.tenantId) ? user.tenantId : (getActiveTenantId() || 1);
       const userId = user.id || 1;
-      const cleanUsername = String(user.username || userId).toLowerCase().replace(/[^a-z0-9]/g, '_');
-      const docId = `rep_${cleanUsername}`;
+      const docId = `rep_id_${String(userId).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
       const payload = {
         id: docId,
@@ -26863,12 +26869,13 @@ const GPS = {
         role: user.role,
         lat: Number(pos.lat),
         lng: Number(pos.lng),
-        accuracy: pos.accuracy || 10,
+        accuracy: Math.round(pos.accuracy || 10),
         speed: pos.speed || 0,
         heading: pos.heading || 0,
         isOnline: true,
+        gpsFixTimestamp: pos.timestamp || Date.now(),
         updatedAt: new Date().toISOString(),
-        timestamp: Date.now()
+        timestamp: pos.timestamp || Date.now()
       };
 
       await db.repLocations.put(payload);
@@ -28302,22 +28309,57 @@ const MapView = {
       });
 
       const locMap = {};
-      allLocations.forEach(l => {
-        if (l.repId) locMap[String(l.repId)] = l;
-        if (l.repUsername) {
-          locMap[String(l.repUsername).toLowerCase()] = l;
-          locMap[String(l.repUsername)] = l;
+      const putNewest = (key, loc) => {
+        if (!key || !loc) return;
+        const prev = locMap[key];
+        const prevTs = Number(prev?.gpsFixTimestamp || prev?.timestamp || 0);
+        const curTs = Number(loc.gpsFixTimestamp || loc.timestamp || 0);
+        if (!prev || curTs >= prevTs) {
+          locMap[key] = loc;
         }
-        if (l.id) locMap[String(l.id)] = l;
-        const cleanName = String(l.repUsername || l.repId || l.id).toLowerCase().replace(/[^a-z0-9]/g, '_');
-        locMap[`rep_${cleanName}`] = l;
+      };
+      // Build strict ID-first map so two users sharing a username (e.g. two "Sahan"s) never overwrite each other
+      const locById = {};
+      allLocations.forEach(l => {
+        if (l.repId !== undefined && l.repId !== null) {
+          const idKey = `id:${String(l.repId)}`;
+          const prev = locById[idKey];
+          const prevTs = Number(prev?.gpsFixTimestamp || prev?.timestamp || 0);
+          const curTs = Number(l.gpsFixTimestamp || l.timestamp || 0);
+          if (!prev || curTs >= prevTs) locById[idKey] = l;
+          putNewest(String(l.repId), l);
+        }
+        if (l.id) putNewest(String(l.id), l);
+        if (l.repUsername) {
+          const uLow = String(l.repUsername).toLowerCase();
+          // Only index by username if no conflicting different repId owns this doc
+          if (!locMap[uLow] || String(locMap[uLow].repId) === String(l.repId)) {
+            putNewest(uLow, l);
+          }
+        }
       });
+
+      const resolveRepLoc = (user) => {
+        if (!user) return null;
+        if (locById[`id:${String(user.id)}`]) return locById[`id:${String(user.id)}`];
+        const docIdKey = `rep_id_${String(user.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+        if (locMap[docIdKey]) return locMap[docIdKey];
+        if (user.username) {
+          const uLow = String(user.username).toLowerCase();
+          const candidate = locMap[uLow];
+          if (candidate && (!candidate.repId || String(candidate.repId) === String(user.id))) {
+            return candidate;
+          }
+        }
+        return null;
+      };
 
       let targetReps = repsList;
       if (this.activeRepId !== 'all') {
         targetReps = targetReps.filter(r => String(r.id) === String(this.activeRepId));
       }
 
+      const usedCoords = [];
       for (let i = 0; i < targetReps.length; i++) {
         const repUser = targetReps[i];
 
@@ -28326,10 +28368,7 @@ const MapView = {
            (repUser.username && Auth.currentUser?.username && repUser.username.toLowerCase() === Auth.currentUser.username.toLowerCase()));
         if (isCurrentViewingAdmin) continue;
 
-        let repLoc = locMap[String(repUser.id)] ||
-                    (repUser.username && locMap[String(repUser.username).toLowerCase()]) ||
-                    (repUser.username && locMap[String(repUser.username)]) ||
-                    locMap[`rep_${String(repUser.username || repUser.id).toLowerCase()}`];
+        let repLoc = resolveRepLoc(repUser);
 
         if (!repLoc && repUser.lastLat && repUser.lastLng) {
           repLoc = {
@@ -28348,16 +28387,28 @@ const MapView = {
 
         if (!hasValidGps) continue;
 
-        const repLatLng = [Number(repLoc.lat), Number(repLoc.lng)];
+        let mLat = Number(repLoc.lat);
+        let mLng = Number(repLoc.lng);
+        const nearCount = usedCoords.filter(c => Math.abs(c[0] - mLat) < 0.00018 && Math.abs(c[1] - mLng) < 0.00018).length;
+        usedCoords.push([mLat, mLng]);
+        if (nearCount > 0) {
+          const angle = (nearCount * 137.5) * (Math.PI / 180);
+          mLat += Math.sin(angle) * 0.00028;
+          mLng += Math.cos(angle) * 0.00028;
+        }
+        const repLatLng = [mLat, mLng];
         bounds.push(repLatLng);
 
-        const timeDiffMins = Math.round((Date.now() - (repLoc.timestamp || Date.now())) / 60000);
+        const fixTs = Number(repLoc.gpsFixTimestamp || repLoc.timestamp || 0) || Date.now();
+        const timeDiffMins = Math.max(0, Math.round((Date.now() - fixTs) / 60000));
+        const ageLabel = timeDiffMins === 0 ? 'Just now' : (timeDiffMins < 60 ? `${timeDiffMins}m ago` : `${Math.round(timeDiffMins / 60)}h ago`);
         const isOnlineNoGps = repLoc.isOnline === true && (!repLoc.lat || Number(repLoc.lat) === 0);
         const isRecent = timeDiffMins <= 15;
         const currentSpeed = Number(repLoc.speed) || 0;
         const isMoving = isRecent && currentSpeed > 2;
         const isHalted = isRecent && !isOnlineNoGps && currentSpeed <= 2;
         const isIdle = !isRecent && timeDiffMins <= 60;
+        const accMeters = Math.round(Number(repLoc.accuracy) || 0);
 
         let statusText = `⚫ Offline (${timeDiffMins}m ago)`;
         let markerStatusText = 'Offline';
@@ -28400,7 +28451,7 @@ const MapView = {
               ${getRoleIcon(repUser.role, isAlertOut)}
             </div>
             <div style="background: ${isAlertOut ? '#991b1b' : repColor}; color: #fff; font-size: 9.5px; font-weight: 900; padding: 2px 7px; border-radius: 8px; margin-top: 2px; white-space: nowrap; z-index: 10; border: 1.5px solid rgba(255,255,255,0.4); box-shadow: 0 2px 6px rgba(0,0,0,0.35);">
-              ${repUser.fullName || repUser.username} • ${markerStatusText}
+              ${repUser.fullName || repUser.username} (${repUser.role === 'delivery' ? 'Del' : 'Rep'}) • ${markerStatusText}
               ${isAlertOut ? ` • 🚨 OUT` : ''}
             </div>
           </div>
@@ -28437,7 +28488,8 @@ const MapView = {
               ⚡ Live Speed (වේගය): <b style="color: #0284c7;">${currentSpeed} km/h</b> (Max: ${repStats.maxSpeed} km/h)<br>
               🏪 Shops Visited (ගිය කඩ): <b>${visitedShopsCount} shops</b><br>
               💰 Sales Today (අද විකුණුම්): <b style="color: #16a34a;">Rs. ${totalBilled.toLocaleString()}</b><br>
-              📌 GPS Lat: ${Number(repLoc.lat).toFixed(5)}, Lng: ${Number(repLoc.lng).toFixed(5)}
+              📌 GPS: ${Number(repLoc.lat).toFixed(5)}, ${Number(repLoc.lng).toFixed(5)} ${accMeters > 0 ? `(±${accMeters}m)` : ''}<br>
+              🕒 Last Fix: <b>${ageLabel}</b>
             </div>
             ${repUser.phone ? `
               <a href="tel:${repUser.phone}" style="display: block; text-align: center; background: #16a34a; color: #fff; padding: 6px; border-radius: 8px; font-size: 11px; font-weight: bold; text-decoration: none;">
@@ -28447,11 +28499,14 @@ const MapView = {
           </div>
         `;
 
-        const marker = L.marker(repLatLng, { icon: repIcon, zIndexOffset: 1500 }).bindPopup(repPopup);
+        const markerZ = isMoving ? 3000 : (isHalted || isOnlineNoGps ? 2500 : (isIdle ? 1800 : 1200));
+        const marker = L.marker(repLatLng, { icon: repIcon, zIndexOffset: markerZ }).bindPopup(repPopup);
         this.markersLayer.addLayer(marker);
         this.repMarkersMap[String(repUser.id)] = marker;
-        if (repUser.username) this.repMarkersMap[String(repUser.username).toLowerCase()] = marker;
         if (repLoc.id) this.repMarkersMap[String(repLoc.id)] = marker;
+        if (repUser.username && !this.repMarkersMap[String(repUser.username).toLowerCase()]) {
+          this.repMarkersMap[String(repUser.username).toLowerCase()] = marker;
+        }
 
         await this.drawRepTrail(repUser.id, repColor);
       }
@@ -28502,10 +28557,11 @@ const MapView = {
     let html = '';
     for (let i = 0; i < repsList.length; i++) {
       const rep = repsList[i];
-      let loc = locMap[String(rep.id)] ||
-                (rep.username && locMap[String(rep.username).toLowerCase()]) ||
-                (rep.username && locMap[String(rep.username)]) ||
-                locMap[`rep_${String(rep.username || rep.id).toLowerCase()}`];
+      let loc = locMap[String(rep.id)] || locMap[`rep_id_${String(rep.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`];
+      if (!loc && rep.username) {
+        const cand = locMap[String(rep.username).toLowerCase()];
+        if (cand && (!cand.repId || String(cand.repId) === String(rep.id))) loc = cand;
+      }
 
       if (!loc && rep.lastLat && rep.lastLng) {
         loc = {
@@ -28519,7 +28575,10 @@ const MapView = {
       }
       const repColor = this.REP_COLORS[i % this.REP_COLORS.length];
 
-      const timeDiffMins = loc ? Math.round((Date.now() - (loc.timestamp || Date.now())) / 60000) : 999;
+      const locFixTs = loc ? (Number(loc.gpsFixTimestamp || loc.timestamp || 0) || 0) : 0;
+      const timeDiffMins = (loc && locFixTs > 0) ? Math.max(0, Math.round((Date.now() - locFixTs) / 60000)) : 999;
+      const locAgeText = timeDiffMins >= 999 ? 'No GPS yet' : (timeDiffMins === 0 ? 'Just now' : (timeDiffMins < 60 ? `${timeDiffMins}m ago` : `${Math.round(timeDiffMins / 60)}h ago`));
+      const locAccText = (loc && Number(loc.accuracy) > 0) ? `±${Math.round(Number(loc.accuracy))}m` : '';
       const isOnlineNoGps = loc && loc.isOnline === true && (!loc.lat || Number(loc.lat) === 0);
       const isRecent = loc && timeDiffMins <= 15;
       const currentSpeed = Number(loc?.speed) || 0;
@@ -28568,7 +28627,7 @@ const MapView = {
                 </div>
                 <div>
                   <h4 class="font-black text-xs sm:text-sm text-slate-900 leading-tight">${rep.fullName || rep.username}</h4>
-                  <span class="text-[10px] text-slate-500 font-bold">${roleLabel} • 📞 ${rep.phone || 'No phone'}</span>
+                  <span class="text-[10px] text-slate-500 font-bold">${roleLabel} • 📞 ${rep.phone || 'No phone'}</span><div class="text-[9.5px] text-slate-400 font-semibold mt-0.5">🕒 ${locAgeText}${locAccText ? ` • GPS ${locAccText}` : ''}</div>
                 </div>
               </div>
               <div class="flex flex-col items-end gap-1">
@@ -28622,19 +28681,20 @@ const MapView = {
     try {
       const rawLocations = await db.repLocations.toArray();
       const allLocations = filterByTenant(rawLocations);
-      const loc = allLocations.find(l =>
-        String(l.repId) === String(repId) ||
-        String(l.id) === String(repId) ||
-        (l.repUsername && String(l.repUsername).toLowerCase() === String(repId).toLowerCase())
-      ) || rawLocations.find(l =>
-        String(l.repId) === String(repId) ||
-        String(l.id) === String(repId) ||
-        (l.repUsername && String(l.repUsername).toLowerCase() === String(repId).toLowerCase())
-      );
+      let loc = allLocations.find(l => String(l.repId) === String(repId)) ||
+                rawLocations.find(l => String(l.repId) === String(repId)) ||
+                allLocations.find(l => String(l.id) === String(repId)) ||
+                rawLocations.find(l => String(l.id) === String(repId));
+      if (!loc && typeof db !== 'undefined' && db.users) {
+        const u = await db.users.get(Number(repId)) || await db.users.get(repId);
+        if (u && u.lastLat && u.lastLng) {
+          loc = { repId: u.id, repName: u.fullName || u.username, lat: Number(u.lastLat), lng: Number(u.lastLng) };
+        }
+      }
 
       if (loc && loc.lat && loc.lng && Number(loc.lat) !== 0 && this.map) {
         this.map.flyTo([Number(loc.lat), Number(loc.lng)], 17, { animate: true, duration: 1 });
-        const marker = this.repMarkersMap[repId] || this.repMarkersMap[loc.repId] || this.repMarkersMap[loc.id];
+        const marker = this.repMarkersMap[String(repId)] || this.repMarkersMap[String(loc.repId)] || (loc.id && this.repMarkersMap[String(loc.id)]);
         if (marker) {
           setTimeout(() => marker.openPopup(), 400);
         }
