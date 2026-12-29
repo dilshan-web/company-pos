@@ -133,7 +133,8 @@
         'hr':        { id: 8, username: 'hr',        fullName: 'HR DEPARTMENT',                      role: 'hr',         pin: '9999', isActive: true },
         'hr1':       { id: 8, username: 'hr',        fullName: 'HR DEPARTMENT',                      role: 'hr',         pin: '9999', isActive: true },
         'rep1':      { id: 5, username: 'rep1',      fullName: 'Sales Rep (Order Booker)',            role: 'rep',        pin: '5555', isActive: true },
-        'delivery1': { id: 6, username: 'delivery1', fullName: 'Delivery Driver (බෙදාහැරීම්)',       role: 'delivery',   pin: '7777', isActive: true },
+        'delivery1':  { id: 6, username: 'delivery1',  fullName: 'Delivery Driver (බෙදාහැරීම්)',       role: 'delivery',   pin: '7777', isActive: true },
+        'collection': { id: 9, username: 'collection', fullName: 'Collection Officer (ණය එකතු)',     role: 'collection', pin: '6666', isActive: true },
         'stores1':   { id: 7, username: 'stores1',   fullName: 'Production Stores Keeper (ස්ටෝර්ස්)', role: 'stores',     pin: '8888', isActive: true },
         'sm1':       { id: 2, username: 'sm1',       fullName: 'Sales Manager (SM)',                 role: 'sm',         pin: '2222', isActive: true },
         'asm1':      { id: 3, username: 'asm1',      fullName: 'Area Sales Manager (ASM)',           role: 'asm',        pin: '3333', isActive: true },
@@ -338,7 +339,7 @@
       }
 
       // Switch to role default tab (Cleanly without !important conflict)
-      var tabMap = { superadmin: 'superadmin', hr: 'payroll', rep: 'pos', delivery: 'production', stores: 'stores' };
+      var _hrOn = false; try { _hrOn = localStorage.getItem('pos_hr_enabled') === 'true'; } catch(e) {} var tabMap = { superadmin: 'superadmin', hr: _hrOn ? 'payroll' : 'map', rep: 'pos', delivery: 'production', stores: 'stores', collection: 'collections' };
       var defaultTab = tabMap[matchedUser.role] || 'dashboard';
 
       document.querySelectorAll('.app-tab-page').forEach(function(page) {
@@ -455,7 +456,7 @@
             var sidebar = document.getElementById('desktop-sidebar');
             if (sidebar) { sidebar.classList.remove('hidden'); sidebar.classList.add('md:flex'); sidebar.style.removeProperty('display'); }
             
-            var tabMap = { superadmin: 'superadmin', hr: 'payroll', rep: 'pos', delivery: 'production', stores: 'stores' };
+            var _hrOn2 = false; try { _hrOn2 = localStorage.getItem('pos_hr_enabled') === 'true'; } catch(e) {} var tabMap = { superadmin: 'superadmin', hr: _hrOn2 ? 'payroll' : 'map', rep: 'pos', delivery: 'production', stores: 'stores', collection: 'collections' };
             var defaultTab = tabMap[u.role] || 'dashboard';
             document.querySelectorAll('.app-tab-page').forEach(function(page) {
               page.style.removeProperty('display');
@@ -2894,7 +2895,7 @@ body.theme-dark #app-bottom-nav {
     <!-- ==========================================
          TAB 4: DEDICATED COLLECTIONS TAB (ණය එකතු කිරීම්)
          ========================================== -->
-    <section id="tab-collections" class="app-tab-page hidden space-y-4 delivery-or-admin">
+    <section id="tab-collections" class="app-tab-page hidden space-y-4 collection-allowed">
       
       <!-- Top Collections Hero -->
       <div class="hero-collections rounded-3xl p-4 text-white shadow-xl space-y-3">
@@ -2931,6 +2932,16 @@ body.theme-dark #app-bottom-nav {
         </button>
       </div>
 
+      <!-- View Mode Switcher: Credit Customers vs Full History -->
+      <div class="card-3d-white p-1.5 rounded-2xl grid grid-cols-2 gap-1.5">
+        <button type="button" id="coll-tab-debtors" onclick="Collections.setViewMode('debtors')" class="py-2.5 rounded-xl text-xs font-black bg-emerald-600 text-white shadow-sm cursor-pointer">
+          💳 Credit Customers (ණය කඩ)
+        </button>
+        <button type="button" id="coll-tab-history" onclick="Collections.setViewMode('history')" class="py-2.5 rounded-xl text-xs font-black bg-slate-100 text-slate-700 cursor-pointer">
+          📜 Collection History (ඉතිහාසය)
+        </button>
+      </div>
+
       <!-- Filters & Search -->
       <div class="card-3d-white p-3 rounded-3xl space-y-2">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2941,17 +2952,20 @@ body.theme-dark #app-bottom-nav {
         </div>
       </div>
 
-      <!-- Debtors List with 1-Tap Collect Buttons -->
-      <div class="space-y-2">
-        <h3 class="font-black text-xs text-slate-700 uppercase tracking-wider">Shops with Pending Credit</h3>
+      <!-- Debtors List with 1-Tap Collect & History Buttons -->
+      <div id="coll-debtors-section" class="space-y-2">
+        <h3 class="font-black text-xs text-slate-700 uppercase tracking-wider">Shops with Pending Credit (ණය ඇති කඩ)</h3>
         <div id="coll-debtors-list" class="space-y-2">
           <!-- Populated by collections.js -->
         </div>
       </div>
 
-      <!-- Today's Collection History -->
-      <div class="space-y-2 pt-2">
-        <h3 class="font-black text-xs text-slate-700 uppercase tracking-wider">Today's Recorded Collections</h3>
+      <!-- Today's / All Collection History -->
+      <div id="coll-history-section" class="space-y-2 pt-2">
+        <div class="flex items-center justify-between">
+          <h3 id="coll-history-heading" class="font-black text-xs text-slate-700 uppercase tracking-wider">Today's Recorded Collections</h3>
+          <span id="coll-history-total-badge" class="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg"></span>
+        </div>
         <div id="coll-recent-history-list" class="space-y-2">
           <!-- Populated by collections.js -->
         </div>
@@ -3101,7 +3115,7 @@ body.theme-dark #app-bottom-nav {
         </div>
 
         <!-- Rep & Delivery Dedicated Search & Quick Navigation Toolbar -->
-        <div class="rep-only space-y-2">
+        <div class="field-staff-only space-y-2">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-xs font-black text-slate-800 flex items-center gap-1">
@@ -3706,6 +3720,28 @@ body.theme-dark #app-bottom-nav {
       </div>
 
       <!-- ============================================================
+           HR DEPARTMENT MODULE TOGGLE (ADMIN ONLY)
+           ============================================================ -->
+      <div class="card-3d-white p-5 rounded-3xl space-y-3 border border-pink-200 bg-gradient-to-r from-pink-50/60 to-rose-50/40">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-2xl">👥</span>
+            <div class="min-w-0">
+              <h3 class="font-black text-sm text-slate-900 uppercase tracking-wider">HR Department & Payroll (HR අංශය)</h3>
+              <p class="text-[11px] text-slate-600 leading-tight mt-0.5">Tick ON to show HR & Payroll across the system. Untick to keep HR hidden.</p>
+            </div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
+            <input type="checkbox" id="sett-hr-module-toggle" onchange="Settings.toggleHRModule(this.checked)" class="sr-only peer" />
+            <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-600"></div>
+          </label>
+        </div>
+        <div id="sett-hr-module-status" class="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-white/80 border border-slate-200 text-slate-600">
+          Status: Hidden (OFF) — Admin can enable anytime
+        </div>
+      </div>
+
+      <!-- ============================================================
            ADMIN DYNAMIC ROLE PERMISSIONS SWITCHBOARD (භූමිකා අවසර පාලනය)
            ============================================================ -->
       <div class="card-3d-white p-5 rounded-3xl space-y-3.5 border border-slate-200">
@@ -4269,6 +4305,13 @@ body.theme-dark #app-bottom-nav {
           class="w-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 active:scale-[0.98] text-white font-black text-sm py-3.5 rounded-2xl shadow-xl shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer">
           <span>🔓 Sign In (ඇතුල් වන්න)</span>
         </button>
+
+        <!-- Dedicated Collection Login Button -->
+        <button type="button" id="btn-open-collection-login"
+          onclick="Auth.openCollectionLogin()"
+          class="w-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 active:scale-[0.98] text-slate-950 font-black text-sm py-3 rounded-2xl shadow-lg shadow-amber-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer border border-amber-300/60">
+          <span>💵 Collection (ණය එකතු කිරීම)</span>
+        </button>
       </form>
 
       <!-- PWA One-Tap Install App Button -->
@@ -4294,6 +4337,89 @@ body.theme-dark #app-bottom-nav {
     </div>
   </div>
 
+
+  <!-- =========================================================================
+       MODAL: SEPARATE COLLECTION LOGIN (ණය එකතු කිරීමේ වෙනම Login)
+       ========================================================================= -->
+  <div id="modal-collection-login" class="modal-overlay hidden fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 text-white">
+    <div class="w-full max-w-sm bg-slate-900 border border-amber-500/40 rounded-3xl p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 text-slate-950 flex items-center justify-center text-xl font-black shadow">💵</div>
+          <div>
+            <h3 class="font-black text-base text-white leading-tight">Collection Login</h3>
+            <p class="text-[11px] text-amber-300 font-bold">ණය එකතු කිරීමේ වෙනම පිවිසුම</p>
+          </div>
+        </div>
+        <button type="button" onclick="Auth.closeCollectionLogin()" class="p-1.5 text-slate-400 hover:text-white text-lg cursor-pointer">✕</button>
+      </div>
+
+      <div id="collection-login-error" class="hidden p-2.5 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs font-bold text-center"></div>
+
+      <form onsubmit="event.preventDefault(); Auth.performCollectionLogin();" class="space-y-3" autocomplete="off">
+        <div>
+          <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Username (පරිශීලක නාමය)</label>
+          <input type="text" id="coll-login-username" value="collection" placeholder="collection" autocomplete="off" autocapitalize="none"
+            class="w-full bg-slate-800 border border-slate-700 rounded-2xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-amber-400" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">PIN / Password (මුරපදය)</label>
+          <input type="password" id="coll-login-pin" placeholder="Enter PIN (default: 6666)" autocomplete="new-password" data-lpignore="true"
+            class="w-full bg-slate-800 border border-slate-700 rounded-2xl px-4 py-3 text-sm text-white font-mono font-bold focus:outline-none focus:border-amber-400" />
+        </div>
+        <p class="text-[10px] text-slate-400">Default Collection login: <strong class="text-amber-300">collection</strong> / PIN: <strong class="text-amber-300">6666</strong> (Staff Users වෙතින් වෙනස් කළ හැක)</p>
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <button type="button" onclick="Auth.closeCollectionLogin()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs py-3 rounded-2xl cursor-pointer">
+            ← Back
+          </button>
+          <button type="submit" class="col-span-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-xs py-3 rounded-2xl shadow-lg active:scale-95 cursor-pointer">
+            🔓 Open Collections
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: CUSTOMER CREDIT HISTORY (ණය ගනුදෙනු ඉතිහාසය)
+       ========================================================================= -->
+  <div id="modal-customer-credit-history" class="modal-overlay hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-content bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5 max-h-[90vh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+        <div class="min-w-0">
+          <h3 id="cred-hist-shop-name" class="font-black text-sm sm:text-base text-slate-900 truncate">Customer Credit History</h3>
+          <p id="cred-hist-shop-sub" class="text-[10px] text-slate-500 truncate">-</p>
+        </div>
+        <button onclick="UI.closeModal('modal-customer-credit-history')" class="p-1.5 text-slate-400 hover:text-slate-600 text-lg cursor-pointer">✕</button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div class="bg-red-50 border border-red-200 rounded-2xl p-2">
+          <span class="text-[9px] font-bold text-red-500 uppercase block">Due Now</span>
+          <div id="cred-hist-due" class="text-xs font-black text-red-700 mt-0.5">Rs. 0</div>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-2">
+          <span class="text-[9px] font-bold text-amber-600 uppercase block">Total Credit</span>
+          <div id="cred-hist-total-billed" class="text-xs font-black text-amber-800 mt-0.5">Rs. 0</div>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-2">
+          <span class="text-[9px] font-bold text-emerald-600 uppercase block">Collected</span>
+          <div id="cred-hist-total-paid" class="text-xs font-black text-emerald-700 mt-0.5">Rs. 0</div>
+        </div>
+      </div>
+
+      <div id="cred-hist-list" class="flex-1 overflow-y-auto space-y-2 max-h-[50vh] pr-1"></div>
+
+      <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+        <button id="cred-hist-btn-send" type="button" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-black text-xs py-2.5 rounded-2xl cursor-pointer">
+          📱 SMS / WhatsApp
+        </button>
+        <button id="cred-hist-btn-collect" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-2.5 rounded-2xl shadow-md cursor-pointer">
+          💵 Collect Now
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- =========================================================================
        MODAL: PWA INSTALL GUIDE (Phone / PC එකට Install කරගැනීමේ මාර්ගෝපදේශය)
@@ -4449,15 +4575,18 @@ body.theme-dark #app-bottom-nav {
         </div>
       </div>
 
-      <!-- Action Buttons -->
+      <!-- Action Buttons (Phone WhatsApp / SMS Receipt Ready — No Printer Needed!) -->
       <div class="grid grid-cols-2 gap-2">
-        <button onclick="POS.submitSale(false)" class="bg-slate-700 text-white text-xs font-black py-3.5 rounded-2xl active:scale-95 flex items-center justify-center gap-1.5 hover:bg-slate-800">
+        <button onclick="POS.submitSale(false, false)" class="bg-slate-700 text-white text-xs font-black py-3.5 rounded-2xl active:scale-95 flex items-center justify-center gap-1.5 hover:bg-slate-800 cursor-pointer">
           💾 <span>Save Only</span>
         </button>
-        <button onclick="POS.submitSale(true)" class="bg-emerald-600 text-white text-xs font-black py-3.5 rounded-2xl shadow-lg shadow-emerald-600/30 active:scale-95 flex items-center justify-center gap-1.5 hover:bg-emerald-500">
-          🖨️ <span>Save &amp; Print</span>
+        <button onclick="POS.submitSale(false, true)" class="bg-emerald-600 text-white text-xs font-black py-3.5 rounded-2xl shadow-lg shadow-emerald-600/30 active:scale-95 flex items-center justify-center gap-1.5 hover:bg-emerald-500 cursor-pointer">
+          📱 <span>Save &amp; SMS/WA</span>
         </button>
       </div>
+      <button onclick="POS.submitSale(true, false)" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold py-2 rounded-xl active:scale-95 cursor-pointer">
+        🖨️ Save &amp; Print (Printer තිබේ නම් පමණක්)
+      </button>
     </div>
   </div>
 
@@ -4478,6 +4607,15 @@ body.theme-dark #app-bottom-nav {
         <button onclick="UI.closeModal('modal-sms-receipt')" class="p-1 text-slate-400 hover:text-slate-600 text-lg">✕</button>
       </div>
 
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl">
+        <button type="button" id="sms-lang-btn-si" onclick="DigitalReceipt.setLang('si')" class="py-1.5 rounded-xl text-xs font-black bg-emerald-600 text-white shadow-sm cursor-pointer">
+          🇱🇰 සිංහල
+        </button>
+        <button type="button" id="sms-lang-btn-en" onclick="DigitalReceipt.setLang('en')" class="py-1.5 rounded-xl text-xs font-black text-slate-700 cursor-pointer">
+          🇬🇧 English
+        </button>
+      </div>
+
       <div class="bg-slate-50 rounded-2xl p-3 space-y-2">
         <div>
           <label class="text-[10px] font-black text-slate-500 uppercase block mb-1">Customer Mobile (දුරකථන අංකය)</label>
@@ -4486,16 +4624,16 @@ body.theme-dark #app-bottom-nav {
             <input type="tel" id="sms-receipt-phone-input" placeholder="07X XXX XXXX" class="w-full text-xs font-black text-slate-900 bg-transparent border-0 p-0 focus:ring-0 outline-none" />
           </div>
         </div>
-        <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">SMS Message Preview</div>
-        <pre id="sms-receipt-preview" class="text-[10.5px] text-slate-700 font-mono bg-white border border-slate-200 rounded-xl p-2.5 whitespace-pre-wrap break-all leading-relaxed max-h-36 overflow-y-auto shadow-inner"></pre>
+        <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Bill Message Preview (පණිවිඩ පෙරදසුන)</div>
+        <pre id="sms-receipt-preview" class="text-[11px] text-slate-800 font-sans bg-white border border-slate-200 rounded-xl p-2.5 whitespace-pre-wrap break-words leading-relaxed max-h-48 overflow-y-auto shadow-inner"></pre>
       </div>
 
       <div class="grid grid-cols-2 gap-2">
-        <button type="button" onclick="POS.sendSmsReceipt()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-3 rounded-2xl shadow-lg shadow-emerald-600/30 active:scale-95 flex items-center justify-center gap-1.5 transition-all">
-          💬 <span>Send SMS</span>
-        </button>
-        <button type="button" onclick="POS.sendWhatsAppReceipt()" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black py-3 rounded-2xl shadow-lg shadow-emerald-500/30 active:scale-95 flex items-center justify-center gap-1.5 transition-all">
+        <button type="button" onclick="POS.sendWhatsAppReceipt()" class="bg-green-600 hover:bg-green-700 text-white text-xs font-black py-3 rounded-2xl shadow-lg shadow-green-600/30 active:scale-95 flex items-center justify-center gap-1.5 transition-all cursor-pointer">
           🟢 <span>WhatsApp</span>
+        </button>
+        <button type="button" onclick="POS.sendSmsReceipt()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-black py-3 rounded-2xl shadow-lg shadow-blue-600/30 active:scale-95 flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+          💬 <span>Normal SMS</span>
         </button>
       </div>
 
@@ -4761,20 +4899,23 @@ body.theme-dark #app-bottom-nav {
       </div>
 
       <div class="flex items-center gap-2 px-1">
-        <input type="checkbox" id="coll-modal-autoprint" checked class="w-4 h-4 text-green-600 rounded border-slate-300 focus:ring-green-500" />
+        <input type="checkbox" id="coll-modal-autoprint" class="w-4 h-4 text-green-600 rounded border-slate-300 focus:ring-green-500" />
         <label for="coll-modal-autoprint" class="text-xs font-bold text-slate-700 select-none cursor-pointer">
-          🖨️ Auto Print Receipt (රිසිට්පත Print කරන්න)
+          🖨️ Auto Print Receipt (Printer තිබේ නම් පමණක්)
         </label>
       </div>
 
       <div class="grid grid-cols-2 gap-2 pt-1">
-        <button onclick="Collections.submitCollection(false)" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black py-3 rounded-2xl active:scale-95 transition-all">
+        <button onclick="Collections.submitCollection(false, false)" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black py-3 rounded-2xl active:scale-95 transition-all cursor-pointer">
           Save Only 💾
         </button>
-        <button onclick="Collections.submitCollection(true)" class="w-full bg-green-600 hover:bg-green-700 text-white text-xs font-black py-3 rounded-2xl shadow-lg shadow-green-600/30 active:scale-95 transition-all flex items-center justify-center gap-1">
-          Save &amp; Print 🖨️
+        <button onclick="Collections.submitCollection(false, true)" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-3 rounded-2xl shadow-lg shadow-emerald-600/30 active:scale-95 transition-all flex items-center justify-center gap-1 cursor-pointer">
+          Save &amp; SMS/WA 📱
         </button>
       </div>
+      <button onclick="Collections.submitCollection(true, false)" class="w-full bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold py-2 rounded-xl active:scale-95 transition-all cursor-pointer">
+        🖨️ Save &amp; Print Thermal Receipt
+      </button>
     </div>
   </div>
 
@@ -4979,7 +5120,7 @@ body.theme-dark #app-bottom-nav {
           <option value="supervisor">📋 Field Supervisor (සුපවයිසර්)</option>
           <option value="asm">💼 Area Sales Manager (ASM)</option>
           <option value="sm">👔 Sales Manager (SM)</option>
-          <option value="hr">👥 HR & Payroll Officer (මානව සම්පත් & වැටුප්)</option>
+          <option value="hr" class="hr-module-only">👥 HR & Payroll Officer (මානව සම්පත් & වැටුප්)</option>
           <option value="admin">👑 Admin (Master Owner - All Access & Profit)</option>
         </select>
       </div>
@@ -5551,14 +5692,20 @@ body.theme-dark #app-bottom-nav {
 
       <!-- GPS Coordinates Section -->
       <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-1.5 flex-wrap">
           <label class="text-[11px] font-black text-slate-700 flex items-center gap-1">
-            <span>📍 GPS Location Coordinates</span>
+            <span>📍 GPS Location</span>
           </label>
-          <button type="button" onclick="Shops.grabCurrentGpsForModal()" class="text-[10px] bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-2.5 py-1 rounded-xl active:scale-95 border border-emerald-300">
-            📍 Grab Phone GPS
-          </button>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="Shops.grabCurrentGpsForModal()" class="text-[10px] bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-2 py-1 rounded-xl active:scale-95 border border-emerald-300 cursor-pointer">
+              📍 Grab GPS
+            </button>
+            <button type="button" onclick="MapView.openModalCoordsPicker()" class="text-[10px] bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold px-2 py-1 rounded-xl active:scale-95 border border-blue-300 cursor-pointer">
+              🗺️ Pick Map
+            </button>
+          </div>
         </div>
+        <div id="shop-modal-gps-status" class="text-[10px] text-slate-500 font-semibold"></div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <span class="text-[9px] text-slate-400 font-bold block mb-0.5">Latitude</span>
@@ -5618,13 +5765,18 @@ body.theme-dark #app-bottom-nav {
         <!-- Rendered dynamically by Print.previewInvoice() -->
       </div>
 
-      <div class="pt-2 border-t border-slate-100 flex items-center gap-2">
-        <button id="preview-receipt-print-btn" onclick="Print.printCurrentPreview()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-2.5 rounded-2xl shadow-md active:scale-95 flex items-center justify-center gap-1.5">
-          <span>🖨️ Print Receipt</span>
+      <div class="pt-2 border-t border-slate-100 space-y-2">
+        <button type="button" onclick="if(Print._currentPreviewSaleId && typeof DigitalReceipt!=='undefined') DigitalReceipt.openForSale(Print._currentPreviewSaleId);" class="w-full bg-green-600 hover:bg-green-700 text-white font-black text-xs py-2.5 rounded-2xl shadow-md active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer">
+          <span>📱 Send via WhatsApp / SMS</span>
         </button>
-        <button onclick="UI.closeModal('modal-preview-receipt')" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-2xl">
-          Close
-        </button>
+        <div class="flex items-center gap-2">
+          <button id="preview-receipt-print-btn" onclick="Print.printCurrentPreview()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs py-2 rounded-2xl active:scale-95 flex items-center justify-center gap-1 cursor-pointer">
+            <span>🖨️ Print</span>
+          </button>
+          <button onclick="UI.closeModal('modal-preview-receipt')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-2xl cursor-pointer">
+            Close
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -16699,8 +16851,25 @@ function notifyFirestoreChange(collectionName) {
         MapView.refreshMap();
       }
 
-      if (collectionName === 'repLocations' && typeof MapView !== 'undefined' && MapView.refreshMap) {
-        MapView.refreshMap();
+      if ((collectionName === 'repLocations' || collectionName === 'shops' || collectionName === 'gpsVisits') && typeof MapView !== 'undefined' && MapView.refreshMap) {
+        if (collectionName === 'shops' && typeof POS !== 'undefined' && typeof db !== 'undefined' && db.shops) {
+          db.shops.toArray().then(arr => { POS.shopsCache = arr; }).catch(() => {});
+        }
+        const mapEl = document.getElementById('tab-map');
+        const mapVisible = mapEl && !mapEl.classList.contains('hidden');
+        if (mapVisible || collectionName === 'repLocations') {
+          MapView.refreshMap(false);
+        }
+      }
+
+      if (collectionName === 'systemSettings' && typeof Auth !== 'undefined' && typeof db !== 'undefined' && db.systemSettings) {
+        db.systemSettings.get('hr_module').then(rec => {
+          if (rec && typeof rec.enabled === 'boolean') {
+            try { localStorage.setItem('pos_hr_enabled', rec.enabled ? 'true' : 'false'); } catch(e) {}
+            if (Auth.applyRoleRestrictions) Auth.applyRoleRestrictions();
+            if (typeof Settings !== 'undefined' && Settings.syncHRModuleToggleUI) Settings.syncHRModuleToggleUI();
+          }
+        }).catch(() => {});
       }
 
       if (collectionName === 'company' && typeof UI !== 'undefined' && UI.updateCompanyBranding) {
@@ -17635,6 +17804,19 @@ async function initDatabaseDefaults() {
         role: 'hr',
         pin: '9999',
         phone: '077 888 9900',
+        assignedRouteId: null,
+        isActive: true,
+        createdAt: new Date().toISOString()
+      });
+
+      await db.users.add({
+        id: 9,
+        tenantId: 1,
+        username: 'collection',
+        fullName: 'Collection Officer (ණය එකතු)',
+        role: 'collection',
+        pin: '6666',
+        phone: '077 666 6666',
         assignedRouteId: null,
         isActive: true,
         createdAt: new Date().toISOString()
@@ -18637,11 +18819,13 @@ const Auth = {
         if (this.currentUser.role === 'superadmin') {
           UI.switchTab('superadmin');
         } else if (this.currentUser.role === 'hr') {
-          UI.switchTab('payroll');
+          UI.switchTab(this.isHREnabled() ? 'payroll' : 'map');
         } else if (this.currentUser.role === 'rep') {
           UI.switchTab('pos');
         } else if (this.currentUser.role === 'delivery') {
           UI.switchTab('production');
+        } else if (this.currentUser.role === 'collection') {
+          UI.switchTab('collections');
         } else if (this.currentUser.role === 'stores') {
           UI.switchTab('stores');
         } else {
@@ -18761,7 +18945,7 @@ const Auth = {
     // Force unlock active tab
     try {
       const role = this.currentUser?.role || 'admin';
-      const tabMap = { superadmin: 'superadmin', hr: 'payroll', rep: 'pos', delivery: 'production', stores: 'stores' };
+      const tabMap = { superadmin: 'superadmin', hr: (typeof Auth !== 'undefined' && Auth.isHREnabled && Auth.isHREnabled()) ? 'payroll' : 'map', rep: 'pos', delivery: 'production', stores: 'stores', collection: 'collections' };
       const defaultTab = tabMap[role] || 'dashboard';
       document.querySelectorAll('.app-tab-page').forEach(page => {
         if (page.id === `tab-${defaultTab}`) {
@@ -18904,6 +19088,8 @@ const Auth = {
           matchedUser = { id: 4, username: 'sup1', fullName: 'Field Supervisor (සුපවයිසර්)', role: 'supervisor', pin: '4444', isActive: true };
         } else if (pinEntered === '5555') {
           matchedUser = { id: 5, username: 'rep1', fullName: 'Sales Rep (Order Booker)', role: 'rep', pin: '5555', isActive: true };
+        } else if (pinEntered === '6666') {
+          matchedUser = { id: 9, username: 'collection', fullName: 'Collection Officer (ණය එකතු)', role: 'collection', pin: '6666', isActive: true };
         } else if (pinEntered === '7777') {
           matchedUser = { id: 6, username: 'delivery1', fullName: 'Delivery Driver (බෙදාහැරීම්)', role: 'delivery', pin: '7777', isActive: true };
         } else if (pinEntered === '8888') {
@@ -18976,11 +19162,13 @@ const Auth = {
           if (matchedUser.role === 'superadmin') {
             UI.switchTab('superadmin');
           } else if (matchedUser.role === 'hr') {
-            UI.switchTab('payroll');
+            UI.switchTab(this.isHREnabled() ? 'payroll' : 'map');
           } else if (matchedUser.role === 'rep') {
             UI.switchTab('pos');
           } else if (matchedUser.role === 'delivery') {
             UI.switchTab('production');
+          } else if (matchedUser.role === 'collection') {
+            UI.switchTab('collections');
           } else if (matchedUser.role === 'stores') {
             UI.switchTab('stores');
           } else {
@@ -18999,7 +19187,8 @@ const Auth = {
           'supervisor': '📋 Supervisor',
           'rep': '🚚 Sales Rep (Order Booker)',
           'delivery': '📦 Delivery Driver (බෙදාහැරීම්)',
-          'stores': '🏬 Production Stores (ස්ටෝර්ස්)'
+          'stores': '🏬 Production Stores (ස්ටෝර්ස්)',
+          'collection': '💵 Collection Officer (ණය එකතු)'
         };
         const roleLabel = roleLabels[matchedUser.role] || 'User';
         UI.showToast(`Welcome, ${matchedUser.fullName || matchedUser.username}! (${roleLabel})`, 'success');
@@ -19274,6 +19463,125 @@ const Auth = {
     UI.showToast('Welcome, Software Master Controller! (Company Control)', 'success');
   },
 
+  openCollectionLogin() {
+    const modal = document.getElementById('modal-collection-login');
+    const errEl = document.getElementById('collection-login-error');
+    const userEl = document.getElementById('coll-login-username');
+    const pinEl = document.getElementById('coll-login-pin');
+    if (errEl) errEl.classList.add('hidden');
+    if (userEl && !userEl.value) userEl.value = 'collection';
+    if (pinEl) pinEl.value = '';
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.style.display = 'flex';
+      setTimeout(() => pinEl?.focus(), 100);
+    }
+  },
+
+  closeCollectionLogin() {
+    const modal = document.getElementById('modal-collection-login');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.style.display = 'none';
+    }
+  },
+
+  async performCollectionLogin() {
+    const errEl = document.getElementById('collection-login-error');
+    const uname = (document.getElementById('coll-login-username')?.value || '').trim().toLowerCase();
+    const pin = (document.getElementById('coll-login-pin')?.value || '').trim();
+
+    const showErr = (m) => {
+      if (errEl) {
+        errEl.textContent = '⚠️ ' + m;
+        errEl.classList.remove('hidden');
+      }
+    };
+
+    if (!pin) {
+      showErr('කරුණාකර PIN / මුරපදය ඇතුළත් කරන්න.');
+      return;
+    }
+
+    let matched = null;
+    try {
+      if (typeof db !== 'undefined' && db.users) {
+        const users = await db.users.toArray();
+        matched = users.find(u =>
+          (u.username?.toLowerCase() === uname || (!uname && u.role === 'collection')) &&
+          (String(u.pin || '').trim() === pin || String(u.password || '').trim() === pin) &&
+          (u.role === 'collection' || u.role === 'admin' || u.role === 'superadmin')
+        );
+      }
+    } catch (e) {}
+
+    if (!matched && (uname === 'collection' || uname === '') && pin === '6666') {
+      matched = { id: 9, tenantId: 1, username: 'collection', fullName: 'Collection Officer (ණය එකතු)', role: 'collection', pin: '6666', isActive: true };
+    }
+
+    if (!matched && uname === 'admin' && pin === '1234') {
+      matched = { id: 1, tenantId: 1, username: 'admin', fullName: 'Master Admin (Owner)', role: 'admin', pin: '1234', isActive: true };
+    }
+
+    if (!matched) {
+      showErr('Username හෝ PIN වැරදියි! (Default: collection / 6666)');
+      return;
+    }
+
+    this.currentUser = Object.assign({}, matched, { role: 'collection', isActive: true });
+    this.isLocked = false;
+    try {
+      sessionStorage.setItem('spice_pos_unlocked', 'true');
+      sessionStorage.setItem('spice_pos_user', JSON.stringify(this.currentUser));
+      localStorage.setItem('spice_pos_remember_user', JSON.stringify({ username: matched.username, pin: matched.pin || pin }));
+    } catch (e) {}
+
+    this.closeCollectionLogin();
+    this.hideLockScreen();
+    this.applyRoleRestrictions();
+    this.updateHeaderUserBadge();
+    if (typeof UI !== 'undefined' && UI.switchTab) {
+      UI.switchTab('collections');
+      UI.showToast('💵 Collection Portal වෙත සාදරයෙන් පිළිගනිමු!', 'success');
+    }
+  },
+
+  isHREnabled() {
+    try {
+      return localStorage.getItem('pos_hr_enabled') === 'true';
+    } catch (e) {
+      return false;
+    }
+  },
+
+  async setHREnabled(enabled) {
+    const val = Boolean(enabled);
+    try {
+      localStorage.setItem('pos_hr_enabled', val ? 'true' : 'false');
+    } catch (e) {}
+
+    try {
+      if (typeof db !== 'undefined' && db.systemSettings) {
+        await db.systemSettings.put({
+          id: 'hr_module',
+          enabled: val,
+          updatedAt: new Date().toISOString()
+        });
+      }
+    } catch (e) {
+      console.warn('Could not sync hr_module setting:', e);
+    }
+
+    this.applyRoleRestrictions();
+    if (typeof UI !== 'undefined' && UI.showToast) {
+      UI.showToast(val ? '✅ HR Department enabled (HR අංශය සක්‍රීය කරන ලදී)!' : '🙈 HR Department hidden (HR අංශය සඟවන ලදී). Settings වලින් නැවත ON කළ හැක.', val ? 'success' : 'info');
+    }
+
+    if (!val && typeof State !== 'undefined' && State.activeTab === 'payroll' && typeof UI !== 'undefined' && UI.switchTab) {
+      UI.switchTab(this.currentUser?.role === 'hr' ? 'map' : 'dashboard');
+    }
+  },
+
   // Apply Role Restrictions throughout UI
   applyRoleRestrictions() {
     const role = this.currentUser?.role || 'admin';
@@ -19285,9 +19593,11 @@ const Auth = {
     const isRep = role === 'rep';
     const isDelivery = role === 'delivery';
     const isStores = role === 'stores';
+    const isCollection = role === 'collection';
     const isHR = role === 'hr';
+    const hrEnabled = this.isHREnabled();
     const isManagement = isSuperAdmin || isAdmin || isSM || isASM || isSupervisor;
-    const isHROrAdmin = isSuperAdmin || isAdmin || isHR;
+    const isHROrAdmin = hrEnabled && (isSuperAdmin || isAdmin || isHR);
 
     // 0. SuperAdmin-Only elements
     document.querySelectorAll('.superadmin-only').forEach(el => {
@@ -19317,10 +19627,37 @@ const Auth = {
       else el.classList.add('hidden');
     });
 
-    // 2b. HR or Admin (Payroll & Salary Management)
+    // 2b. HR or Admin (Payroll & Salary Management — hidden unless Admin enables HR in Settings)
     document.querySelectorAll('.hr-or-admin').forEach(el => {
-      if (isHROrAdmin) el.classList.remove('hidden');
-      else el.classList.add('hidden');
+      if (isHROrAdmin) {
+        el.classList.remove('hidden');
+        if (el.id !== 'tab-payroll') el.style.display = '';
+      } else {
+        el.classList.add('hidden');
+        el.style.display = 'none';
+      }
+    });
+
+    document.querySelectorAll('.hr-module-only').forEach(el => {
+      if (hrEnabled) {
+        el.classList.remove('hidden');
+        el.style.display = '';
+        if (el.tagName === 'OPTION') el.disabled = false;
+      } else {
+        el.classList.add('hidden');
+        el.style.display = 'none';
+        if (el.tagName === 'OPTION') el.disabled = true;
+      }
+    });
+
+    document.querySelectorAll('.field-staff-only').forEach(el => {
+      if (isRep || isDelivery) {
+        el.classList.remove('hidden');
+        el.style.display = '';
+      } else {
+        el.classList.add('hidden');
+        el.style.display = 'none';
+      }
     });
 
     // 3. Management or Admin (Admin, SM, ASM, Supervisor)
@@ -19393,6 +19730,11 @@ const Auth = {
       else el.classList.add('hidden');
     });
 
+    document.querySelectorAll('.collection-allowed').forEach(el => {
+      if (isManagement || isDelivery || isCollection) el.classList.remove('hidden');
+      else el.classList.add('hidden');
+    });
+
     document.querySelectorAll('.production-allowed').forEach(el => {
       if (isManagement || isStores || isDelivery) el.classList.remove('hidden');
       else el.classList.add('hidden');
@@ -19426,6 +19768,22 @@ const Auth = {
           <button onclick="Auth.lockApp()" class="flex flex-col items-center justify-center py-1 text-red-500 font-black text-[10px]">
             <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-red-500 to-rose-700 text-white flex items-center justify-center text-base shadow-md shadow-red-500/30">🔒</div>
             <span class="mt-0.5 truncate font-extrabold">Logout</span>
+          </button>
+        `;
+      } else if (isCollection) {
+        navInner.className = 'max-w-xs mx-auto grid grid-cols-3 py-1.5 px-2';
+        navInner.innerHTML = `
+          <button onclick="UI.switchTab('collections'); if (typeof Collections !== 'undefined') Collections.setViewMode('debtors');" data-tab="collections" class="nav-tab-btn flex flex-col items-center justify-center py-1 text-emerald-600 font-black text-[10px]">
+            <div class="nav-icon-wrap w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-base shadow-md">💵</div>
+            <span class="mt-0.5 truncate font-extrabold">Collect</span>
+          </button>
+          <button onclick="UI.switchTab('collections'); if (typeof Collections !== 'undefined') Collections.setViewMode('history');" class="nav-tab-btn flex flex-col items-center justify-center py-1 text-slate-500 text-[10px]">
+            <div class="nav-icon-wrap w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center text-base shadow-md">📜</div>
+            <span class="mt-0.5 truncate font-bold">History</span>
+          </button>
+          <button onclick="Auth.lockApp()" class="flex flex-col items-center justify-center py-1 text-red-500 text-[10px]">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 to-rose-700 text-white flex items-center justify-center text-base shadow-md">🔒</div>
+            <span class="mt-0.5 truncate font-bold">Logout</span>
           </button>
         `;
       } else if (isStores) {
@@ -19496,6 +19854,18 @@ const Auth = {
           </button>
           <button onclick="Auth.lockApp()" class="flex flex-col items-center justify-center py-1 text-red-500 text-[10px]">
             <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-red-500 to-rose-700 text-white flex items-center justify-center text-sm shadow-md shadow-red-500/30">🔒</div>
+            <span class="mt-0.5 truncate font-bold">Logout</span>
+          </button>
+        `;
+      } else if (isHR && !hrEnabled) {
+        navInner.className = 'max-w-xs mx-auto grid grid-cols-2 py-1.5 px-1';
+        navInner.innerHTML = `
+          <button onclick="UI.switchTab('map')" data-tab="map" class="nav-tab-btn flex flex-col items-center justify-center py-1 text-blue-600 font-black text-[10px]">
+            <div class="nav-icon-wrap w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center text-sm shadow-md">🗺️</div>
+            <span class="mt-0.5 truncate font-extrabold">GPS Map</span>
+          </button>
+          <button onclick="Auth.lockApp()" class="flex flex-col items-center justify-center py-1 text-red-500 text-[10px]">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-red-500 to-rose-700 text-white flex items-center justify-center text-sm shadow-md">🔒</div>
             <span class="mt-0.5 truncate font-bold">Logout</span>
           </button>
         `;
@@ -19586,7 +19956,8 @@ const Auth = {
         'supervisor': { icon: '📋', label: 'Supervisor', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
         'rep': { icon: '🚚', label: 'Sales Rep', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
         'delivery': { icon: '📦', label: 'Delivery Driver', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
-        'stores': { icon: '🏬', label: 'Stores Keeper', cls: 'bg-teal-50 text-teal-700 border-teal-200' }
+        'stores': { icon: '🏬', label: 'Stores Keeper', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
+        'collection': { icon: '💵', label: 'Collection', cls: 'bg-amber-50 text-amber-800 border-amber-300 font-black' }
       };
       const conf = styles[role] || styles.rep;
 
@@ -19766,7 +20137,8 @@ const Auth = {
       'stores1':   { id: 7,  username: 'stores1',   fullName: 'Production Stores Keeper (ස්ටෝර්ස්)', role: 'stores',   pin: '8888', isActive: true },
       'sm1':       { id: 2,  username: 'sm1',       fullName: 'Sales Manager (SM)',                 role: 'sm',        pin: '2222', isActive: true },
       'asm1':      { id: 3,  username: 'asm1',      fullName: 'Area Sales Manager (ASM)',           role: 'asm',       pin: '3333', isActive: true },
-      'sup1':      { id: 4,  username: 'sup1',      fullName: 'Field Supervisor (සුපවයිසර්)',       role: 'supervisor',pin: '4444', isActive: true },
+      'sup1':       { id: 4,  username: 'sup1',       fullName: 'Field Supervisor (සුපවයිසර්)',       role: 'supervisor', pin: '4444', isActive: true },
+      'collection': { id: 9,  username: 'collection', fullName: 'Collection Officer (ණය එකතු)',     role: 'collection', pin: '6666', isActive: true },
     };
 
     if (!matchedUser) {
@@ -19861,7 +20233,7 @@ const Auth = {
     } catch(gpsErr) {}
 
     // Navigate to correct tab
-    const tabMap = { superadmin: 'superadmin', hr: 'payroll', rep: 'pos', delivery: 'production', stores: 'stores' };
+    const tabMap = { superadmin: 'superadmin', hr: (typeof Auth !== 'undefined' && Auth.isHREnabled && Auth.isHREnabled()) ? 'payroll' : 'map', rep: 'pos', delivery: 'production', stores: 'stores', collection: 'collections' };
     const targetTab = tabMap[matchedUser.role] || 'dashboard';
     try {
       if (typeof UI !== 'undefined' && UI.switchTab) {
@@ -21285,6 +21657,10 @@ const UI = {
         console.warn(`Restricted access: Delivery Driver cannot access tab '${tabId}'. Redirecting to Orders.`);
         tabId = 'production';
       }
+    } else if (role === 'collection') {
+      if (tabId !== 'collections') {
+        tabId = 'collections';
+      }
     } else if (role === 'stores') {
       const allowed = ['stores', 'production', 'lorry'];
       if (!allowed.includes(tabId)) {
@@ -21292,11 +21668,18 @@ const UI = {
         tabId = 'stores';
       }
     } else if (role === 'hr') {
-      const allowed = ['payroll', 'map', 'users'];
+      const hrOn = typeof Auth !== 'undefined' && Auth.isHREnabled ? Auth.isHREnabled() : false;
+      const allowed = hrOn ? ['payroll', 'map', 'users'] : ['map'];
       if (!allowed.includes(tabId)) {
-        console.warn(`Restricted access: HR cannot access tab '${tabId}'. Redirecting to Payroll.`);
-        tabId = 'payroll';
+        tabId = hrOn ? 'payroll' : 'map';
       }
+    }
+
+    if (tabId === 'payroll' && typeof Auth !== 'undefined' && Auth.isHREnabled && !Auth.isHREnabled()) {
+      if (typeof UI !== 'undefined' && UI.showToast) {
+        UI.showToast('HR Department is disabled. Enable it in Settings (Admin).', 'warning');
+      }
+      tabId = (role === 'hr') ? 'map' : (role === 'rep' ? 'pos' : (role === 'delivery' ? 'production' : (role === 'stores' ? 'stores' : 'dashboard')));
     }
 
     State.activeTab = tabId;
@@ -21354,13 +21737,14 @@ const UI = {
     if (tabId === 'shops' && typeof Shops !== 'undefined') Shops.loadShops();
     if (tabId === 'routes' && typeof Routes !== 'undefined') Routes.loadRoutes();
     if (tabId === 'map' && typeof MapView !== 'undefined') {
-      setTimeout(() => {
-        if (MapView.map) MapView.map.invalidateSize(true);
-        MapView.refreshMap();
-      }, 50);
-      setTimeout(() => {
-        if (MapView.map) MapView.map.invalidateSize(true);
-      }, 300);
+      if (MapView.onTabOpened) {
+        MapView.onTabOpened();
+      } else {
+        setTimeout(() => {
+          if (MapView.map) MapView.map.invalidateSize(true);
+          MapView.refreshMap(true);
+        }, 80);
+      }
     }
     if (tabId === 'products' && typeof Products !== 'undefined') Products.loadProducts();
     if (tabId === 'reports' && typeof Reports !== 'undefined') Reports.loadReports();
@@ -22718,6 +23102,279 @@ window.BestShops = BestShops;
  * Field Point of Sale (POS) & Order Booking Module
  */
 
+/**
+ * DigitalReceipt — Phone-based WhatsApp & Normal SMS Bill Generator (No Printer Needed!)
+ * Supports Sinhala (සිංහල) & English, Company Name, Items, Total, Previous Credit & Combined Balance
+ */
+const DigitalReceipt = {
+  _currentPayload: null, // { type: 'sale'|'collection'|'balance', data, shopId, phone }
+
+  getLang() {
+    try {
+      return localStorage.getItem('pos_receipt_lang') === 'en' ? 'en' : 'si';
+    } catch (e) {
+      return 'si';
+    }
+  },
+
+  setLang(lang) {
+    const clean = lang === 'en' ? 'en' : 'si';
+    try { localStorage.setItem('pos_receipt_lang', clean); } catch (e) {}
+    this.updateLangButtons();
+    if (this._currentPayload) {
+      const msg = this.buildMessage(this._currentPayload, clean);
+      POS._pendingSmsData = { shopId: this._currentPayload.shopId, phone: this._currentPayload.phone, msg };
+      const previewEl = document.getElementById('sms-receipt-preview');
+      if (previewEl) previewEl.textContent = msg;
+    }
+  },
+
+  updateLangButtons() {
+    const lang = this.getLang();
+    const btnSi = document.getElementById('sms-lang-btn-si');
+    const btnEn = document.getElementById('sms-lang-btn-en');
+    if (btnSi && btnEn) {
+      if (lang === 'si') {
+        btnSi.className = 'py-1.5 rounded-xl text-xs font-black bg-emerald-600 text-white shadow-sm cursor-pointer';
+        btnEn.className = 'py-1.5 rounded-xl text-xs font-black text-slate-700 cursor-pointer';
+      } else {
+        btnEn.className = 'py-1.5 rounded-xl text-xs font-black bg-emerald-600 text-white shadow-sm cursor-pointer';
+        btnSi.className = 'py-1.5 rounded-xl text-xs font-black text-slate-700 cursor-pointer';
+      }
+    }
+  },
+
+  async getCompanyInfo() {
+    let comp = null;
+    try {
+      if (typeof filterByTenant === 'function' && db.company) {
+        const list = filterByTenant(await db.company.toArray());
+        comp = list[0] || null;
+      }
+      if (!comp && db.company) comp = await db.company.get(1).catch(() => null);
+    } catch (e) {}
+    let localProf = null;
+    try { localProf = JSON.parse(localStorage.getItem('pos_company_profile') || 'null'); } catch (e) {}
+    return {
+      name: comp?.name || localProf?.name || localStorage.getItem('pos_company_name') || 'SPICE POS',
+      phone: comp?.phone || localProf?.phone || '',
+      footer: comp?.receiptFooter || localProf?.receiptFooter || ''
+    };
+  },
+
+  fmtRs(n) {
+    const num = Number(n) || 0;
+    return 'Rs. ' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  },
+
+  normalizePhoneForWa(phone) {
+    let clean = String(phone || '').replace(/[^\d]/g, '');
+    if (clean.startsWith('00')) clean = clean.slice(2);
+    if (clean.startsWith('0')) clean = '94' + clean.slice(1);
+    else if (clean.length === 9 && clean.startsWith('7')) clean = '94' + clean;
+    return clean;
+  },
+
+  buildMessage(payload, lang) {
+    const l = lang || this.getLang();
+    if (payload.type === 'collection') return this.buildCollectionMessage(payload.data, l);
+    if (payload.type === 'balance') return this.buildBalanceMessage(payload.data, l);
+    return this.buildSaleMessage(payload.data, l);
+  },
+
+  buildSaleMessage(d, lang) {
+    const isSi = lang === 'si';
+    const companyHeader = d.companyPhone ? `${d.companyName}\nTel: ${d.companyPhone}` : d.companyName;
+    const dateStr = new Date(d.date).toLocaleDateString('en-GB');
+    const timeStr = new Date(d.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const title = d.isBooking
+      ? (isSi ? '📦 ඇණවුම් රිසිට්පත (Order)' : '📦 ORDER RECEIPT')
+      : (isSi ? '🧾 බිල්පත (Invoice)' : '🧾 INVOICE RECEIPT');
+
+    const itemLines = (d.items || []).map(it => {
+      const qty = Number(it.qty) || 0;
+      const free = Number(it.freeQty) || 0;
+      const price = Number(it.sellingPrice) || 0;
+      const sub = Number(it.subtotal) || (qty * price);
+      const freeTxt = free > 0 ? (isSi ? ` (+${free} නොමිලේ)` : ` (+${free} Free)`) : '';
+      return `• ${it.productName}\n  ${qty} x ${price.toFixed(0)}${freeTxt} = ${this.fmtRs(sub)}`;
+    }).join('\n');
+
+    const prevCred = Number(d.previousCredit) || 0;
+    const billTotal = Number(d.totalAmount) || 0;
+    const paid = Number(d.paidAmount) || 0;
+    const billCredit = Number(d.creditAmount) || 0;
+    const totalDueAfter = d.isBooking ? (prevCred + billTotal) : (prevCred + billCredit);
+
+    const lines = [
+      `*${companyHeader}*`,
+      `${title}`,
+      `${isSi ? 'බිල් අංකය' : 'Inv No'}: #${d.invoiceNo}`,
+      `${isSi ? 'දිනය' : 'Date'}: ${dateStr} ${timeStr}`,
+      `${isSi ? 'කඩය' : 'Shop'}: ${d.shopName}`,
+      d.repName ? `${isSi ? 'නියෝජිතයා' : 'Rep'}: ${d.repName}` : '',
+      '--------------------',
+      itemLines || (isSi ? '(භාණ්ඩ නොමැත)' : '(No items)'),
+      '--------------------'
+    ].filter(Boolean);
+
+    if (Number(d.discount) > 0) {
+      lines.push(`${isSi ? 'වට්ටම' : 'Discount'}: -${this.fmtRs(d.discount)}`);
+    }
+    if (Number(d.returnDeduction) > 0) {
+      lines.push(`${isSi ? 'ආපසු අඩු කිරීම' : 'Returns'}: -${this.fmtRs(d.returnDeduction)}`);
+    }
+
+    lines.push(`${isSi ? 'මේ බිලේ එකතුව' : 'This Bill Total'}: *${this.fmtRs(billTotal)}*`);
+
+    if (!d.isBooking) {
+      lines.push(`${isSi ? 'ගෙවූ මුදල' : 'Paid'}: ${this.fmtRs(paid)}`);
+      if (billCredit > 0) lines.push(`${isSi ? 'මේ බිලේ ණය' : 'Bill Credit'}: ${this.fmtRs(billCredit)}`);
+    } else if (d.deliveryDate) {
+      lines.push(`${isSi ? 'බෙදාහැරීමේ දිනය' : 'Delivery Date'}: ${d.deliveryDate}`);
+    }
+
+    if (prevCred > 0) {
+      lines.push('--------------------');
+      lines.push(`${isSi ? 'පැරණි ණය ශේෂය' : 'Previous Credit'}: ${this.fmtRs(prevCred)}`);
+      lines.push(`${isSi ? 'ගෙවිය යුතු මුළු මුදල' : 'Total Balance Due'}: *${this.fmtRs(totalDueAfter)}*`);
+    } else if (!d.isBooking && billCredit > 0) {
+      lines.push(`${isSi ? 'මුළු ණය ශේෂය' : 'Total Balance Due'}: *${this.fmtRs(billCredit)}*`);
+    }
+
+    lines.push('--------------------');
+    lines.push(d.footer || (isSi ? 'ස්තූතියි! නැවත පැමිණෙන්න.' : 'Thank you for your business!'));
+    return lines.join('\n');
+  },
+
+  buildCollectionMessage(d, lang) {
+    const isSi = lang === 'si';
+    const companyHeader = d.companyPhone ? `${d.companyName}\nTel: ${d.companyPhone}` : d.companyName;
+    const dateStr = new Date(d.date).toLocaleDateString('en-GB');
+    const timeStr = new Date(d.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return [
+      `*${companyHeader}*`,
+      isSi ? '💵 ණය ගෙවීමේ රිසිට්පත' : '💵 PAYMENT RECEIPT',
+      `${isSi ? 'දිනය' : 'Date'}: ${dateStr} ${timeStr}`,
+      `${isSi ? 'කඩය' : 'Shop'}: ${d.shopName}`,
+      d.collectedBy ? `${isSi ? 'එකතු කළේ' : 'Collected By'}: ${d.collectedBy}` : '',
+      '--------------------',
+      `${isSi ? 'පැරණි ණය ශේෂය' : 'Previous Credit'}: ${this.fmtRs(d.previousCredit)}`,
+      `${isSi ? 'ගෙවූ මුදල' : 'Amount Paid'}: *${this.fmtRs(d.amountPaid)}*`,
+      `${isSi ? 'ඉතිරි ණය ශේෂය' : 'Remaining Balance'}: *${this.fmtRs(d.newCredit)}*`,
+      d.note ? `${isSi ? 'සටහන' : 'Note'}: ${d.note}` : '',
+      '--------------------',
+      d.footer || (isSi ? 'ගෙවීම සම්බන්ධයෙන් ස්තූතියි!' : 'Thank you for your payment!')
+    ].filter(Boolean).join('\n');
+  },
+
+  buildBalanceMessage(d, lang) {
+    const isSi = lang === 'si';
+    const companyHeader = d.companyPhone ? `${d.companyName}\nTel: ${d.companyPhone}` : d.companyName;
+    return [
+      `*${companyHeader}*`,
+      isSi ? '📋 ණය ශේෂ දැනුම්දීම' : '📋 CREDIT BALANCE STATEMENT',
+      `${isSi ? 'දිනය' : 'Date'}: ${new Date().toLocaleDateString('en-GB')}`,
+      `${isSi ? 'කඩය' : 'Shop'}: ${d.shopName}`,
+      '--------------------',
+      `${isSi ? 'ගෙවිය යුතු මුළු ණය ශේෂය' : 'Total Outstanding Due'}: *${this.fmtRs(d.currentCredit)}*`,
+      '--------------------',
+      isSi ? 'කරුණාකර පහසු වේලාවක ගෙවීම් කරන්න. ස්තූතියි!' : 'Kindly settle at your earliest convenience. Thank you!'
+    ].join('\n');
+  },
+
+  openModal(payload) {
+    this._currentPayload = payload;
+    this.updateLangButtons();
+    const lang = this.getLang();
+    const msg = this.buildMessage(payload, lang);
+    POS._pendingSmsData = { shopId: payload.shopId, phone: payload.phone || '', msg };
+    const phoneInput = document.getElementById('sms-receipt-phone-input');
+    if (phoneInput) phoneInput.value = payload.phone || '';
+    const previewEl = document.getElementById('sms-receipt-preview');
+    if (previewEl) previewEl.textContent = msg;
+    UI.openModal('modal-sms-receipt');
+  },
+
+  async openForSale(saleId) {
+    const sale = await db.sales.get(Number(saleId));
+    if (!sale) return UI.showToast('Bill not found!', 'error');
+    const shop = await db.shops.get(sale.shopId);
+    const items = await db.saleItems.where('saleId').equals(Number(saleId)).toArray();
+    const company = await this.getCompanyInfo();
+    const isBooking = sale.status === 'Pending';
+    const currentShopCredit = Number(shop?.currentCredit) || 0;
+    const billCredit = Number(sale.creditAmount) || 0;
+    const prevCredit = isBooking ? currentShopCredit : Math.max(0, currentShopCredit - billCredit);
+
+    this.openModal({
+      type: 'sale',
+      shopId: shop?.id || null,
+      phone: shop?.phone || '',
+      data: {
+        companyName: company.name,
+        companyPhone: company.phone,
+        footer: company.footer,
+        invoiceNo: sale.invoiceNo,
+        date: sale.date,
+        deliveryDate: sale.deliveryDate,
+        isBooking,
+        shopName: shop?.name || sale.shopName || 'Shop',
+        repName: sale.repName || '',
+        items,
+        discount: Number(sale.discount) || 0,
+        returnDeduction: Number(sale.returnDeduction) || 0,
+        totalAmount: Number(sale.totalAmount) || 0,
+        paidAmount: Number(sale.paidAmount) || 0,
+        creditAmount: billCredit,
+        previousCredit: prevCredit
+      }
+    });
+  },
+
+  async openForPayment(paymentId) {
+    const p = await db.creditPayments.get(Number(paymentId));
+    if (!p) return UI.showToast('Payment record not found!', 'error');
+    const shop = await db.shops.get(p.shopId);
+    const company = await this.getCompanyInfo();
+    this.openModal({
+      type: 'collection',
+      shopId: shop?.id || null,
+      phone: shop?.phone || '',
+      data: {
+        companyName: company.name,
+        companyPhone: company.phone,
+        footer: company.footer,
+        date: p.date,
+        shopName: shop?.name || 'Shop',
+        collectedBy: p.collectedBy || '',
+        previousCredit: Number(p.previousCredit) || 0,
+        amountPaid: Number(p.amountPaid) || 0,
+        newCredit: Number(p.newCredit) || 0,
+        note: p.note || ''
+      }
+    });
+  },
+
+  async openForBalance(shopId) {
+    const shop = await db.shops.get(Number(shopId));
+    if (!shop) return;
+    const company = await this.getCompanyInfo();
+    this.openModal({
+      type: 'balance',
+      shopId: shop.id,
+      phone: shop.phone || '',
+      data: {
+        companyName: company.name,
+        companyPhone: company.phone,
+        shopName: shop.name,
+        currentCredit: Number(shop.currentCredit) || 0
+      }
+    });
+  }
+};
+window.DigitalReceipt = DigitalReceipt;
+
 const POS = {
   activeRouteId: null,
   activeShopId: null,
@@ -22862,6 +23519,8 @@ const POS = {
           const allT = filterByTenant(await db.productTargets.toArray());
           const curMonthTargets = allT.filter(t => !t.targetMonth || t.targetMonth === curMonth);
           if (isRep && curMonthTargets.length > 0) {
+            const uName = (user.username || '').toLowerCase().trim();
+            const fName = (user.fullName || '').toLowerCase().trim();
             const repSpecific = curMonthTargets.filter(t => {
               if (t.empNo && user.empNo && String(t.empNo) === String(user.empNo)) return true;
               if (t.repId && (String(t.repId) === String(user.id) || t.repId == user.id)) return true;
@@ -23544,9 +24203,7 @@ const POS = {
       });
     }
 
-    if (!isFromInput) {
-      this.renderProductsList();
-    }
+    this.renderProductsList();
     this.renderCartUI();
     this.renderPaymentSummary();
   },
@@ -23607,7 +24264,7 @@ const POS = {
   },
 
   onCartItemPriceChange(productId, val) {
-    const item = State.cart.find(i => i.productId === productId);
+    const item = State.cart.find(i => String(i.productId) === String(productId));
     const prod = this.productsCache.find(p => String(p.id) === String(productId));
     if (!item) return;
 
@@ -23627,15 +24284,13 @@ const POS = {
       item.dealType = 'standard';
     }
 
-    if (!isFromInput) {
-      this.renderProductsList();
-    }
+    this.renderProductsList();
     this.renderCartUI();
     this.renderPaymentSummary();
   },
 
   onCartItemFreeQtyChange(productId, val) {
-    const item = State.cart.find(i => i.productId === productId);
+    const item = State.cart.find(i => String(i.productId) === String(productId));
     const prod = this.productsCache.find(p => String(p.id) === String(productId));
     if (!item) return;
 
@@ -23663,7 +24318,7 @@ const POS = {
   },
 
   resetCartItemDeal(productId) {
-    const item = State.cart.find(i => i.productId === productId);
+    const item = State.cart.find(i => String(i.productId) === String(productId));
     const prod = this.productsCache.find(p => String(p.id) === String(productId));
     if (!item || !prod) return;
 
@@ -23748,11 +24403,11 @@ const POS = {
             </div>
             <div class="flex items-center gap-1 flex-shrink-0">
               ${hasCustomDeal ? `
-                <button type="button" onclick="POS.resetCartItemDeal(${item.productId})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-bold active:scale-95" title="Reset to standard catalog price & slabs">
+                <button type="button" onclick="POS.resetCartItemDeal('${item.productId}')" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-bold active:scale-95" title="Reset to standard catalog price & slabs">
                   ↺ Auto
                 </button>
               ` : ''}
-              <button type="button" onclick="POS.setProductQty(${item.productId}, 0)" class="p-1 text-slate-300 hover:text-red-500 rounded-lg active:scale-95 text-xs font-bold" title="Remove">
+              <button type="button" onclick="POS.setProductQty('${item.productId}', 0)" class="p-1 text-slate-300 hover:text-red-500 rounded-lg active:scale-95 text-xs font-bold" title="Remove">
                 ✕
               </button>
             </div>
@@ -23762,21 +24417,21 @@ const POS = {
           <div class="grid grid-cols-12 gap-1.5 items-center bg-slate-50 p-2 rounded-xl border border-slate-100">
             <!-- Quantity [-] [val] [+] -->
             <div class="col-span-4 flex items-center bg-white rounded-lg border border-slate-200 px-1 py-0.5" title="ප්‍රමාණය (Quantity)">
-              <button type="button" onclick="POS.adjustCartItemQty(${item.productId}, -1)" class="w-6 h-6 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-100 rounded active:scale-90">-</button>
-              <input inputmode="numeric" pattern="[0-9]*" type="number" min="1" value="${item.qty}" onchange="POS.onCartItemQtyChange(${item.productId}, this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();POS.onCartItemQtyChange(${item.productId},this.value);}" class="w-full text-center text-xs font-black text-slate-900 border-0 p-0 focus:ring-0 bg-transparent" />
-              <button type="button" onclick="POS.adjustCartItemQty(${item.productId}, 1)" class="w-6 h-6 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-100 rounded active:scale-90">+</button>
+              <button type="button" onclick="POS.adjustCartItemQty('${item.productId}', -1)" class="w-6 h-6 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-100 rounded active:scale-90">-</button>
+              <input inputmode="numeric" pattern="[0-9]*" type="number" min="1" value="${item.qty}" onchange="POS.onCartItemQtyChange('${item.productId}', this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();POS.onCartItemQtyChange('${item.productId}',this.value);}" class="w-full text-center text-xs font-black text-slate-900 border-0 p-0 focus:ring-0 bg-transparent" />
+              <button type="button" onclick="POS.adjustCartItemQty('${item.productId}', 1)" class="w-6 h-6 flex items-center justify-center font-bold text-slate-600 hover:bg-slate-100 rounded active:scale-90">+</button>
             </div>
 
             <!-- Billed Unit Price (Rs. [ 35 ]) -->
             <div class="col-span-5 flex items-center gap-1 bg-white rounded-lg border ${isNetRate ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200'} px-2 py-0.5" title="බිල් කරන මිල (Billed Price) - රු. 60 වෙනුවට 35 දෙන්න මෙතනට 35 ගසන්න">
               <span class="text-[9px] font-bold text-slate-400 whitespace-nowrap">බිල් මිල: Rs.</span>
-              <input type="number" step="0.5" min="0" value="${item.sellingPrice}" onchange="POS.onCartItemPriceChange(${item.productId}, this.value)" class="w-full text-xs font-black ${isNetRate ? 'text-amber-900 font-extrabold' : 'text-slate-800'} border-0 p-0 focus:ring-0 bg-transparent text-right" />
+              <input type="number" step="0.5" min="0" value="${item.sellingPrice}" onchange="POS.onCartItemPriceChange('${item.productId}', this.value)" class="w-full text-xs font-black ${isNetRate ? 'text-amber-900 font-extrabold' : 'text-slate-800'} border-0 p-0 focus:ring-0 bg-transparent text-right" />
             </div>
 
             <!-- Free Quantity (🎁 [ 2 ]) -->
             <div class="col-span-3 flex items-center gap-1 bg-white rounded-lg border ${item.freeQty > 0 ? 'border-purple-300 bg-purple-50/40' : 'border-slate-200'} px-1.5 py-0.5" title="නොමිලේ ප්‍රමාණය (Free Qty)">
               <span class="text-[10px] font-bold text-purple-700">Free:</span>
-              <input type="number" min="0" value="${item.freeQty}" onchange="POS.onCartItemFreeQtyChange(${item.productId}, this.value)" class="w-full text-xs font-black text-purple-900 border-0 p-0 focus:ring-0 bg-transparent text-center" />
+              <input type="number" min="0" value="${item.freeQty}" onchange="POS.onCartItemFreeQtyChange('${item.productId}', this.value)" class="w-full text-xs font-black text-purple-900 border-0 p-0 focus:ring-0 bg-transparent text-center" />
             </div>
           </div>
 
@@ -24167,7 +24822,7 @@ const POS = {
   },
 
   _isSubmittingSale: false,
-  async submitSale(autoPrint = true) {
+  async submitSale(autoPrint = false, openDigitalReceipt = true) {
     if (this._isSubmittingSale) {
       console.warn('Sale submission already in progress. Ignoring duplicate click.');
       return;
@@ -24364,19 +25019,38 @@ const POS = {
       UI.showToast(isBooking ? `Order #${invoiceNo} booked for delivery on ${UI.formatDate(deliveryDate)}!` : `Invoice #${invoiceNo} saved & billed!`, 'success');
       if (typeof SoundFX !== 'undefined') SoundFX.play('success');
 
-      // 5a. Build SMS data now (before cart is cleared), trigger AFTER print/save
-      let _smsPending = null;
+      // 5a. Build rich bilingual (Sinhala/English) Digital Receipt payload BEFORE cart is cleared
+      // Works for BOTH Direct Sales and Booked Orders — includes items, total, old credit & combined balance!
+      let _digitalPayload = null;
       try {
-        if (!isBooking && shop && Auth.can('allowSmsReceipt')) {
-          const companyInfo = await db.company.get(1).catch(() => null);
-          const companyName = (companyInfo && companyInfo.name) ? companyInfo.name : (localStorage.getItem('pos_company_name') || 'SPICE POS');
-          const dateStr = new Date(date).toLocaleDateString('en-GB');
-          const itemLines = State.cart.map(i => `${i.productName}: ${i.qty}x Rs.${i.sellingPrice}`).join('\n');
-          const creditLine = creditAmount > 0 ? `\nCredit: Rs.${creditAmount.toFixed(2)}` : '';
-          const smsMsg = `${companyName}\nDate: ${dateStr}\nInv: ${invoiceNo}\n${itemLines}\nTotal: Rs.${netTotal.toFixed(2)}${creditLine}\nThank you!`;
-          _smsPending = { shopId: shop.id, phone: shop.phone || '', msg: smsMsg };
+        if (shop && typeof DigitalReceipt !== 'undefined' && openDigitalReceipt !== false) {
+          const company = await DigitalReceipt.getCompanyInfo();
+          const prevCredBeforeSale = Number(shop.currentCredit) || 0;
+          _digitalPayload = {
+            type: 'sale',
+            shopId: shop.id,
+            phone: shop.phone || '',
+            data: {
+              companyName: company.name,
+              companyPhone: company.phone,
+              footer: company.footer,
+              invoiceNo,
+              date,
+              deliveryDate,
+              isBooking,
+              shopName: shop.name,
+              repName,
+              items: State.cart.map(i => ({ ...i })),
+              discount: Number(State.discount) || 0,
+              returnDeduction: Number(State.getReturnDeductionTotal ? State.getReturnDeductionTotal() : 0) || 0,
+              totalAmount: netTotal,
+              paidAmount,
+              creditAmount,
+              previousCredit: prevCredBeforeSale
+            }
+          };
         }
-      } catch(smsErr) { console.warn('SMS build error:', smsErr); }
+      } catch(smsErr) { console.warn('Digital receipt build error:', smsErr); }
 
       // Realtime Order Notification for Store Keepers & Admin across tabs
       try {
@@ -24417,16 +25091,9 @@ const POS = {
       Dashboard.loadDashboard();
       if (typeof RepBills !== 'undefined' && RepBills.loadBills) RepBills.loadBills();
 
-      // 7. Show SMS modal after all resets (if data was prepared above)
-      if (_smsPending) {
-        this._pendingSmsData = _smsPending;
-        try {
-          const phoneInput = document.getElementById('sms-receipt-phone-input');
-          if (phoneInput) phoneInput.value = _smsPending.phone || '';
-          const previewEl = document.getElementById('sms-receipt-preview');
-          if (previewEl) previewEl.textContent = _smsPending.msg;
-          setTimeout(() => UI.openModal('modal-sms-receipt'), 500);
-        } catch(smsOpenErr) { console.warn('SMS modal open error:', smsOpenErr); }
+      // 7. Show WhatsApp / SMS Digital Receipt modal automatically (no printer needed!)
+      if (_digitalPayload && typeof DigitalReceipt !== 'undefined') {
+        setTimeout(() => DigitalReceipt.openModal(_digitalPayload), 350);
       }
     } catch (err) {
       console.error('Error submitting sale:', err);
@@ -24488,8 +25155,9 @@ const POS = {
   },
 
   async sendSmsReceipt() {
-    const d = this._pendingSmsData;
-    if (!d || !d.msg) return;
+    const d = this._pendingSmsData || {};
+    const msg = document.getElementById('sms-receipt-preview')?.textContent || d.msg || '';
+    if (!msg) return;
     const phoneInput = document.getElementById('sms-receipt-phone-input');
     const enteredPhone = (phoneInput?.value || d.phone || '').trim();
 
@@ -24499,7 +25167,6 @@ const POS = {
       return;
     }
 
-    // Auto-update shop phone in database if it was missing
     if (d.shopId && enteredPhone) {
       try { await db.shops.update(d.shopId, { phone: enteredPhone }); } catch (e) {}
     }
@@ -24507,17 +25174,19 @@ const POS = {
     const cleanPhone = enteredPhone.replace(/[^\d+]/g, '');
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
     const separator = isIOS ? '&' : '?';
-    const smsUrl = `sms:${cleanPhone}${separator}body=${encodeURIComponent(d.msg)}`;
+    // Strip WhatsApp markdown asterisks for clean normal SMS
+    const plainMsg = msg.replace(/\*/g, '');
+    const smsUrl = `sms:${cleanPhone}${separator}body=${encodeURIComponent(plainMsg)}`;
 
-    // Use window.location.href so popup blockers do not block SMS app launch
     window.location.href = smsUrl;
     UI.closeModal('modal-sms-receipt');
-    UI.showToast('📱 SMS App එක විවෘත වේ...', 'success');
+    UI.showToast('📱 Normal SMS App එක විවෘත වේ...', 'success');
   },
 
   async sendWhatsAppReceipt() {
-    const d = this._pendingSmsData;
-    if (!d || !d.msg) return;
+    const d = this._pendingSmsData || {};
+    const msg = document.getElementById('sms-receipt-preview')?.textContent || d.msg || '';
+    if (!msg) return;
     const phoneInput = document.getElementById('sms-receipt-phone-input');
     const enteredPhone = (phoneInput?.value || d.phone || '').trim();
 
@@ -24531,9 +25200,10 @@ const POS = {
       try { await db.shops.update(d.shopId, { phone: enteredPhone }); } catch (e) {}
     }
 
-    let cleanPhone = enteredPhone.replace(/[^\d]/g, '');
-    if (cleanPhone.startsWith('0')) cleanPhone = '94' + cleanPhone.slice(1);
-    const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(d.msg)}`;
+    const cleanPhone = (typeof DigitalReceipt !== 'undefined' && DigitalReceipt.normalizePhoneForWa)
+      ? DigitalReceipt.normalizePhoneForWa(enteredPhone)
+      : enteredPhone.replace(/[^\d]/g, '').replace(/^0/, '94');
+    const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`;
     window.open(waUrl, '_blank');
     UI.closeModal('modal-sms-receipt');
     UI.showToast('🟢 WhatsApp විවෘත වේ...', 'success');
@@ -24724,7 +25394,7 @@ const RepBills = {
             🖨️
           </button>` : '';
 
-        const smsBtn = (shop && shop.phone && status !== 'Cancelled' && typeof Auth !== 'undefined' && Auth.can('allowSmsReceipt')) ? `
+        const smsBtn = (status !== 'Cancelled') ? `
           <button onclick="RepBills.sendSmsForBill(${sale.id})" title="Send SMS Receipt"
             class="w-8 h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-600 flex items-center justify-center text-sm border border-emerald-200 active:scale-95 transition-all">
             📱
@@ -24846,21 +25516,13 @@ const RepBills = {
 
   async sendSmsForBill(saleId) {
     try {
-      const sale = await db.sales.get(saleId);
-      if (!sale) return UI.showToast('Bill not found!', 'error');
-      const shop = await db.shops.get(sale.shopId);
-      if (!shop || !shop.phone) return UI.showToast('Shop has no phone number!', 'warning');
-      const companyInfo = await db.company.get(1).catch(() => null);
-      const companyName = (companyInfo && companyInfo.name) ? companyInfo.name : (localStorage.getItem('pos_company_name') || 'SPICE POS');
-      const dateStr = new Date(sale.date).toLocaleDateString('en-GB');
-      const items = await db.saleItems.where('saleId').equals(saleId).toArray();
-      const itemLines = items.map(i => `${i.productName}: ${i.qty}x Rs.${i.sellingPrice}`).join('\n');
-      const creditLine = (sale.creditAmount > 0) ? `\nCredit: Rs.${(sale.creditAmount).toFixed(2)}` : '';
-      const msg = `${companyName}\nDate: ${dateStr}\nInv: ${sale.invoiceNo}\n${itemLines}\nTotal: Rs.${(sale.totalAmount).toFixed(2)}${creditLine}\nThank you!`;
-      const smsUrl = 'sms:' + shop.phone.replace(/\s/g, '') + '?body=' + encodeURIComponent(msg);
-      window.open(smsUrl, '_blank');
+      if (typeof DigitalReceipt !== 'undefined') {
+        await DigitalReceipt.openForSale(saleId);
+      } else {
+        UI.showToast('Digital receipt module not ready.', 'warning');
+      }
     } catch(e) {
-      UI.showToast('SMS error: ' + e.message, 'error');
+      UI.showToast('SMS/WhatsApp error: ' + e.message, 'error');
     }
   }
 };
@@ -24876,11 +25538,38 @@ const Collections = {
   selectedRouteFilter: 'all',
   selectedShop: null,
   shopsWithCredit: [],
+  viewMode: 'debtors', // 'debtors' | 'history'
 
   async init() {
     await this.populateRouteFilter();
     await this.loadDebtors();
     await this.loadRecentCollections();
+    this.setViewMode(this.viewMode || 'debtors');
+  },
+
+  setViewMode(mode) {
+    this.viewMode = mode === 'history' ? 'history' : 'debtors';
+    const btnD = document.getElementById('coll-tab-debtors');
+    const btnH = document.getElementById('coll-tab-history');
+    const secD = document.getElementById('coll-debtors-section');
+    const secH = document.getElementById('coll-history-section');
+    const heading = document.getElementById('coll-history-heading');
+
+    if (this.viewMode === 'debtors') {
+      if (btnD) btnD.className = 'py-2.5 rounded-xl text-xs font-black bg-emerald-600 text-white shadow-sm cursor-pointer';
+      if (btnH) btnH.className = 'py-2.5 rounded-xl text-xs font-black bg-slate-100 text-slate-700 cursor-pointer';
+      if (secD) secD.classList.remove('hidden');
+      if (secH) secH.classList.remove('hidden');
+      if (heading) heading.textContent = "Today's Recorded Collections (අද එකතු කිරීම්)";
+      this.loadRecentCollections(false);
+    } else {
+      if (btnH) btnH.className = 'py-2.5 rounded-xl text-xs font-black bg-blue-600 text-white shadow-sm cursor-pointer';
+      if (btnD) btnD.className = 'py-2.5 rounded-xl text-xs font-black bg-slate-100 text-slate-700 cursor-pointer';
+      if (secD) secD.classList.add('hidden');
+      if (secH) secH.classList.remove('hidden');
+      if (heading) heading.textContent = 'All Collection History (සියලු ණය එකතු ඉතිහාසය)';
+      this.loadRecentCollections(true);
+    }
   },
 
   async populateRouteFilter() {
@@ -24907,7 +25596,7 @@ const Collections = {
   async loadDebtors() {
     let rawShops = await db.shops.filter(s => s.currentCredit > 0).toArray();
     let shops = filterByTenant(rawShops);
-    if (typeof Hierarchy !== 'undefined') {
+    if (typeof Hierarchy !== 'undefined' && Auth.currentUser?.role !== 'collection') {
       shops = await Hierarchy.filterShops(shops);
     }
 
@@ -24969,9 +25658,14 @@ const Collections = {
             </div>
           </div>
 
-          <button onclick="Collections.openCollectModal(${shop.id})" class="px-4 py-2.5 bg-green-600 hover:bg-green-700 active:scale-95 text-white font-extrabold text-xs rounded-2xl shadow-md shadow-green-600/30 flex-shrink-0 flex items-center gap-1.5">
-            <span>Collect</span> 💵
-          </button>
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 flex-shrink-0">
+            <button onclick="Collections.openCustomerCreditHistory(${shop.id})" class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-black text-[11px] rounded-xl active:scale-95 flex items-center justify-center gap-1 cursor-pointer">
+              📜 <span>History</span>
+            </button>
+            <button onclick="Collections.openCollectModal(${shop.id})" class="px-3.5 py-2 bg-green-600 hover:bg-green-700 active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-md shadow-green-600/30 flex items-center justify-center gap-1 cursor-pointer">
+              <span>Collect</span> 💵
+            </button>
+          </div>
         </div>
       `;
     }
@@ -24981,6 +25675,98 @@ const Collections = {
 
   onSearchChange(val) {
     this.renderDebtorCards();
+    if (this.viewMode === 'history') this.loadRecentCollections(true);
+  },
+
+  async openCustomerCreditHistory(shopId) {
+    const shop = await db.shops.get(Number(shopId));
+    if (!shop) return;
+
+    document.getElementById('cred-hist-shop-name').textContent = shop.name;
+    document.getElementById('cred-hist-shop-sub').textContent = `👤 ${shop.ownerName || 'Owner'} ${shop.phone ? '• 📞 ' + shop.phone : ''}`;
+
+    const rawSales = await db.sales.where('shopId').equals(Number(shopId)).toArray();
+    const creditSales = rawSales.filter(s => s.status !== 'Cancelled' && (Number(s.creditAmount) > 0 || s.isOpeningCredit || (s.paymentType === 'Credit' && Number(s.totalAmount) > 0)));
+    const payments = await db.creditPayments.where('shopId').equals(Number(shopId)).toArray();
+
+    const totalBilledCredit = creditSales.reduce((sum, s) => sum + (Number(s.creditAmount) || Number(s.balance) || Number(s.totalAmount) || 0), 0);
+    const totalPaid = payments.reduce((sum, p) => sum + (Number(p.amountPaid) || 0), 0);
+
+    document.getElementById('cred-hist-due').textContent = UI.formatCurrency(shop.currentCredit || 0);
+    document.getElementById('cred-hist-total-billed').textContent = UI.formatCurrency(totalBilledCredit);
+    document.getElementById('cred-hist-total-paid').textContent = UI.formatCurrency(totalPaid);
+
+    const timeline = [];
+    creditSales.forEach(s => {
+      const amt = Number(s.creditAmount) || Number(s.balance) || Number(s.totalAmount) || 0;
+      timeline.push({
+        type: 'credit',
+        date: s.date,
+        title: s.isOpeningCredit ? '📝 Opening / Old Credit' : `🧾 Credit Bill #${s.invoiceNo || s.id}`,
+        note: s.notes || s.note || s.repName || '',
+        amount: amt
+      });
+    });
+    payments.forEach(p => {
+      timeline.push({
+        type: 'payment',
+        id: p.id,
+        date: p.date,
+        title: '💵 Debt Payment Collected',
+        note: `${p.collectedBy ? 'By: ' + p.collectedBy : ''}${p.note ? ' • ' + p.note : ''}`,
+        amount: Number(p.amountPaid) || 0,
+        prev: Number(p.previousCredit) || 0,
+        next: Number(p.newCredit) || 0
+      });
+    });
+
+    timeline.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    const listEl = document.getElementById('cred-hist-list');
+    if (timeline.length === 0) {
+      listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">No credit history records yet.</div>`;
+    } else {
+      listEl.innerHTML = timeline.map(ev => {
+        if (ev.type === 'credit') {
+          return `
+            <div class="p-3 rounded-2xl bg-red-50/70 border border-red-200 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-black text-red-900 truncate">${ev.title}</div>
+                <div class="text-[10px] text-slate-500 mt-0.5">${UI.formatDateTime(ev.date)}${ev.note ? ' • ' + ev.note : ''}</div>
+              </div>
+              <div class="text-xs font-black text-red-600 flex-shrink-0">+${UI.formatCurrency(ev.amount)}</div>
+            </div>`;
+        }
+        return `
+          <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-black text-emerald-900 truncate">${ev.title}</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">${UI.formatDateTime(ev.date)}${ev.note ? ' • ' + ev.note : ''}</div>
+              <div class="text-[10px] font-bold text-emerald-800 mt-0.5">Old: ${UI.formatCurrency(ev.prev)} → New: ${UI.formatCurrency(ev.next)}</div>
+            </div>
+            <div class="flex flex-col items-end gap-1 flex-shrink-0">
+              <div class="text-xs font-black text-emerald-700">-${UI.formatCurrency(ev.amount)}</div>
+              <button type="button" onclick="if(typeof DigitalReceipt!=='undefined') DigitalReceipt.openForPayment(${ev.id})" class="px-2 py-0.5 bg-white border border-emerald-300 text-emerald-800 rounded-lg text-[10px] font-bold cursor-pointer">📱 SMS/WA</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    const btnCollect = document.getElementById('cred-hist-btn-collect');
+    if (btnCollect) {
+      btnCollect.onclick = () => {
+        UI.closeModal('modal-customer-credit-history');
+        this.openCollectModal(shop.id);
+      };
+    }
+    const btnSend = document.getElementById('cred-hist-btn-send');
+    if (btnSend) {
+      btnSend.onclick = () => {
+        if (typeof DigitalReceipt !== 'undefined') DigitalReceipt.openForBalance(shop.id);
+      };
+    }
+
+    UI.openModal('modal-customer-credit-history');
   },
 
   async openCollectModal(shopId) {
@@ -24997,12 +25783,12 @@ const Collections = {
     UI.openModal('modal-dedicated-collection');
   },
 
-  async submitCollection(forcePrint) {
+  async submitCollection(forcePrint = false, sendDigital = false) {
     if (!this.selectedShop) return;
 
     const amountPaid = Number(document.getElementById('coll-modal-amount').value) || 0;
     const note = document.getElementById('coll-modal-note').value.trim();
-    const shouldPrint = forcePrint !== undefined ? forcePrint : (document.getElementById('coll-modal-autoprint')?.checked !== false);
+    const shouldPrint = forcePrint === true || (forcePrint === undefined && document.getElementById('coll-modal-autoprint')?.checked === true);
 
     if (amountPaid <= 0) {
       UI.showToast('Please enter a valid payment amount', 'warning');
@@ -25037,7 +25823,7 @@ const Collections = {
     UI.showToast(`Collected ${UI.formatCurrency(amountPaid)} from ${this.selectedShop.name}!`, 'success');
     if (typeof SoundFX !== 'undefined') SoundFX.play('collect');
 
-    // 3. Print receipt if requested
+    // 3. Print receipt if explicitly requested
     if (shouldPrint && typeof Print !== 'undefined' && Print.printCollectionReceipt) {
       setTimeout(() => {
         Print.printCollectionReceipt(paymentId);
@@ -25046,52 +25832,84 @@ const Collections = {
 
     // Refresh views
     await this.loadDebtors();
-    await this.loadRecentCollections();
+    await this.loadRecentCollections(this.viewMode === 'history');
     if (typeof Dashboard !== 'undefined') Dashboard.loadDashboard();
+
+    // 4. Open WhatsApp / SMS digital receipt when requested (no printer needed!)
+    if (sendDigital && typeof DigitalReceipt !== 'undefined') {
+      setTimeout(() => DigitalReceipt.openForPayment(paymentId), 250);
+    }
   },
 
-  async loadRecentCollections() {
+  async loadRecentCollections(showAll = false) {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
-    const rawPayments = await db.creditPayments
-      .filter(p => new Date(p.date) >= todayStart)
-      .reverse()
-      .toArray();
-    let payments = filterByTenant(rawPayments);
-    if (typeof Hierarchy !== 'undefined') {
-      payments = await Hierarchy.filterSales(payments);
+    const allRaw = await db.creditPayments.toArray();
+    let allPayments = filterByTenant(allRaw);
+    if (typeof Hierarchy !== 'undefined' && Auth.currentUser?.role !== 'collection') {
+      allPayments = await Hierarchy.filterSales(allPayments);
     }
+    allPayments.sort((a, b) => new Date(b.date) - new Date(a.date));
 
-    const totalCollectedToday = payments.reduce((sum, p) => sum + (p.amountPaid || 0), 0);
+    const todayPayments = allPayments.filter(p => new Date(p.date) >= todayStart);
+    const totalCollectedToday = todayPayments.reduce((sum, p) => sum + (Number(p.amountPaid) || 0), 0);
     const collTodayEl = document.getElementById('coll-today-collected');
     if (collTodayEl) collTodayEl.textContent = UI.formatCurrency(totalCollectedToday);
+
+    let payments = showAll ? allPayments : todayPayments;
+    const searchTerm = (document.getElementById('coll-shop-search')?.value || '').trim().toLowerCase();
+    const rawShops = await db.shops.toArray();
+    const shopMap = Object.fromEntries(rawShops.map(s => [String(s.id), s]));
+
+    if (this.selectedRouteFilter !== 'all') {
+      payments = payments.filter(p => String(p.routeId) === String(this.selectedRouteFilter));
+    }
+    if (searchTerm) {
+      payments = payments.filter(p => {
+        const sh = shopMap[String(p.shopId)];
+        return (sh && (sh.name.toLowerCase().includes(searchTerm) || (sh.phone || '').includes(searchTerm))) ||
+               (p.note || '').toLowerCase().includes(searchTerm) ||
+               (p.collectedBy || '').toLowerCase().includes(searchTerm);
+      });
+    }
+
+    const totalBadge = document.getElementById('coll-history-total-badge');
+    if (totalBadge) {
+      const sumAmt = payments.reduce((sum, p) => sum + (Number(p.amountPaid) || 0), 0);
+      totalBadge.textContent = `${payments.length} Receipts • ${UI.formatCurrency(sumAmt)}`;
+    }
 
     const container = document.getElementById('coll-recent-history-list');
     if (!container) return;
 
     if (payments.length === 0) {
-      container.innerHTML = `<div class="text-center py-4 text-xs text-slate-400">No collections recorded today yet.</div>`;
+      container.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 bg-white rounded-2xl border border-slate-100">${showAll ? 'No collection history found.' : 'No collections recorded today yet.'}</div>`;
       return;
     }
 
     let html = '';
     for (const p of payments) {
-      const shop = await db.shops.get(p.shopId);
+      const shop = shopMap[String(p.shopId)];
       html += `
         <div class="bg-green-50/70 border border-green-200 p-3 rounded-2xl flex items-center justify-between gap-2">
-          <div>
-            <h5 class="font-bold text-xs text-slate-800">${shop ? shop.name : 'Unknown Shop'}</h5>
-            <div class="text-[10px] text-slate-500 mt-0.5">${UI.formatDateTime(p.date)} ${p.note ? `• ${p.note}` : ''}</div>
+          <div class="min-w-0">
+            <h5 class="font-bold text-xs text-slate-800 truncate">${shop ? shop.name : 'Unknown Shop'}</h5>
+            <div class="text-[10px] text-slate-500 mt-0.5">${UI.formatDateTime(p.date)}${p.collectedBy ? ` • ${p.collectedBy}` : ''}${p.note ? ` • ${p.note}` : ''}</div>
             <div class="text-[10px] text-green-800 font-semibold mt-0.5">
               Old: ${UI.formatCurrency(p.previousCredit)} ➔ New: ${UI.formatCurrency(p.newCredit)}
             </div>
           </div>
           <div class="text-right flex flex-col items-end gap-1 flex-shrink-0">
             <div class="font-black text-xs sm:text-sm text-green-700">+${UI.formatCurrency(p.amountPaid)}</div>
-            <button onclick="Print.printCollectionReceipt(${p.id})" class="px-2.5 py-1 bg-white hover:bg-green-100 text-green-800 border border-green-300 rounded-xl font-black text-[11px] flex items-center gap-1 shadow-xs active:scale-95 transition-all">
-              🖨️ Print
-            </button>
+            <div class="flex items-center gap-1">
+              <button onclick="if(typeof DigitalReceipt!=='undefined') DigitalReceipt.openForPayment(${p.id})" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-[10px] flex items-center gap-0.5 shadow-xs active:scale-95 cursor-pointer">
+                📱 SMS/WA
+              </button>
+              <button onclick="Print.printCollectionReceipt(${p.id})" class="px-2 py-1 bg-white hover:bg-green-100 text-green-800 border border-green-300 rounded-xl font-bold text-[10px] flex items-center gap-0.5 active:scale-95 cursor-pointer">
+                🖨️
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -25364,8 +26182,28 @@ const GPS = {
     this.startWatchdog();
   },
 
-  /** Zero-Click Auto-Activation called as soon as ANY user logs in */
+  /** Helper: Only Sales Rep and Delivery Driver should appear on live tracking map */
+  isTrackableUser(user) {
+    if (!user || !user.role) return false;
+    return user.role === 'rep' || user.role === 'delivery';
+  },
+
+  /** Zero-Click Auto-Activation — Live map tracking ONLY for Sales Rep & Delivery Driver */
   async onUserLogin(user) {
+    if (!this.isTrackableUser(user)) {
+      console.log('[GPS] Live map tracking skipped for non-field role:', user?.username, user?.role);
+      this.updateHeaderIndicator(false, 'Map View');
+      // Remove any old stale tracking doc for admin/superadmin/management (e.g. Dilshan)
+      try {
+        if (typeof db !== 'undefined' && db.repLocations && user) {
+          const cleanUsername = String(user.username || user.id).toLowerCase().replace(/[^a-z0-9]/g, '_');
+          const docId = `rep_${cleanUsername}`;
+          await db.repLocations.delete(docId);
+        }
+      } catch (e) {}
+      return;
+    }
+
     console.log('[GPS] User logged in, auto-starting live tracking for:', user?.username, user?.role);
     this.updateHeaderIndicator(true, 'GPS Live');
 
@@ -25447,9 +26285,9 @@ const GPS = {
       const cached = localStorage.getItem('mob_pos_last_gps_pos');
       if (cached) {
         const parsed = JSON.parse(cached);
-        // Purge any Colombo ISP gateway coordinates (6.8 to 7.1 lat, 79.7 to 80.0 lng)
-        const isColomboArea = parsed && (parsed.lat >= 6.8 && parsed.lat <= 7.15 && parsed.lng >= 79.75 && parsed.lng <= 80.05);
-        if (isColomboArea) {
+        // Only purge ultra-coarse ISP IP fallback coordinates (>2000m accuracy)
+        const isCoarseIpFallback = parsed && (parsed.lat >= 6.8 && parsed.lat <= 7.15 && parsed.lng >= 79.75 && parsed.lng <= 80.05 && Number(parsed.accuracy || 0) > 2000 && !parsed.isManual);
+        if (isCoarseIpFallback) {
           localStorage.removeItem('mob_pos_last_gps_pos');
           this.currentPos = null;
         } else if (parsed && parsed.lat && parsed.lng) {
@@ -25510,8 +26348,8 @@ const GPS = {
         this.requestImmediateFix();
       }
 
-      // Automatically sync live location for ANY active user
-      if (this.currentPos) {
+      // Automatically sync live location ONLY for Sales Rep & Delivery Driver
+      if (this.currentPos && this.isTrackableUser(user)) {
         // If device has been stationary (no new position updates) for > 10 seconds, set speed to 0 (halted/stopped)
         if (now - this.lastPositionTime > 10000 && this.currentPos.speed > 0) {
           this.currentPos.speed = 0;
@@ -25560,8 +26398,8 @@ const GPS = {
     const lng = Number(coords.longitude.toFixed(7));
     const accuracy = Math.round(coords.accuracy || 5);
 
-    // If accuracy is very low (>1000m) and in Colombo ISP zone, ignore desktop IP fallback if user is in Galnewa area
-    const isColomboIpFallback = (lat >= 6.8 && lat <= 7.15 && lng >= 79.75 && lng <= 80.05 && accuracy > 500);
+    // If accuracy is ultra-coarse (>2000m) in ISP zone and we already have a better fix, ignore desktop IP fallback
+    const isColomboIpFallback = (lat >= 6.8 && lat <= 7.15 && lng >= 79.75 && lng <= 80.05 && accuracy > 2000);
     if (isColomboIpFallback && this.currentPos && this.currentPos.lat && (this.currentPos.lat > 7.5 || this.currentPos.isManual)) {
       return;
     }
@@ -25785,7 +26623,7 @@ const GPS = {
   /** Sync User's live position to DB so Admin / Manager can see in real-time */
   async syncLiveLocation(pos) {
     if (!pos || typeof db === 'undefined' || !db.repLocations) return;
-    if (!Auth.currentUser) return;
+    if (!Auth.currentUser || !this.isTrackableUser(Auth.currentUser)) return;
 
     try {
       const user = Auth.currentUser;
@@ -25899,13 +26737,38 @@ const GPS = {
     }
   },
 
-  /** Launch Google Maps turn-by-turn navigation */
-  navigateToShop(lat, lng, shopName = '') {
-    if (!lat || !lng) {
-      UI.showToast(`Shop "${shopName}" has no GPS coordinates yet.`, 'warning');
+  /** Alias so Shops list button GPS.tagShopCurrentLocation(shopId) works */
+  tagShopCurrentLocation(shopId) {
+    return this.captureShopLocation(shopId);
+  },
+
+  /** Launch Google Maps turn-by-turn navigation — supports (lat, lng, shopName) OR (shopId) */
+  async navigateToShop(latOrShopId, lng = null, shopName = '') {
+    let lat = latOrShopId;
+    let targetLng = lng;
+    let targetName = shopName;
+
+    if ((targetLng === null || targetLng === undefined) && latOrShopId) {
+      try {
+        const shop = await db.shops.get(Number(latOrShopId));
+        if (!shop) {
+          UI.showToast('Shop not found.', 'warning');
+          return;
+        }
+        lat = shop.lat;
+        targetLng = shop.lng;
+        targetName = shop.name || '';
+      } catch (e) {
+        UI.showToast('Could not load shop GPS.', 'error');
+        return;
+      }
+    }
+
+    if (!lat || !targetLng || Number(lat) === 0 || Number(targetLng) === 0) {
+      UI.showToast(`Shop "${targetName}" has no GPS coordinates yet. Tag GPS or pin on map first.`, 'warning');
       return;
     }
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${targetLng}`;
     window.open(url, '_blank');
   },
 
@@ -26009,16 +26872,93 @@ const MapView = {
       } catch (err) {}
     }
 
-    /* Gentle background poll every 6s for Admin fleet with direct cloud fetch */
+    /* Gentle background poll every 6s for Admin/Management & live map with direct cloud fetch */
     setInterval(async () => {
       const mapTab = document.getElementById('tab-map');
-      if (mapTab && !mapTab.classList.contains('hidden') && this.isManagementUser()) {
-        if (typeof db !== 'undefined' && db.repLocations && db.repLocations.refreshFromServer) {
-          await db.repLocations.refreshFromServer().catch(() => {});
+      if (!mapTab || mapTab.classList.contains('hidden')) return;
+      if (this.isManagementUser()) {
+        if (typeof db !== 'undefined') {
+          const jobs = [];
+          if (db.repLocations && db.repLocations.refreshFromServer) jobs.push(db.repLocations.refreshFromServer().catch(() => {}));
+          if (db.shops && db.shops.refreshFromServer) jobs.push(db.shops.refreshFromServer().catch(() => {}));
+          if (db.gpsVisits && db.gpsVisits.refreshFromServer) jobs.push(db.gpsVisits.refreshFromServer().catch(() => {}));
+          await Promise.all(jobs);
         }
-        this.refreshMap(false); /* DO NOT force fit bounds on background poll! */
+        this.refreshMap(false);
+      } else if ((this.isRepUser() || this.isDeliveryUser()) && typeof db !== 'undefined' && db.shops && db.shops.refreshFromServer) {
+        await db.shops.refreshFromServer().catch(() => {});
+        this.refreshMap(false);
       }
     }, 6000);
+  },
+
+  async onTabOpened() {
+    this.initialFitDone = false;
+    await this.populateFilters();
+
+    if (typeof GPS !== 'undefined' && Auth.currentUser && (Auth.currentUser.role === 'rep' || Auth.currentUser.role === 'delivery')) {
+      GPS.startTracking();
+      GPS.requestImmediateFix();
+    }
+
+    if (typeof db !== 'undefined') {
+      const jobs = [];
+      if (db.shops && db.shops.refreshFromServer) jobs.push(db.shops.refreshFromServer().catch(() => {}));
+      if (db.repLocations && db.repLocations.refreshFromServer) jobs.push(db.repLocations.refreshFromServer().catch(() => {}));
+      if (db.gpsVisits && db.gpsVisits.refreshFromServer) jobs.push(db.gpsVisits.refreshFromServer().catch(() => {}));
+      Promise.all(jobs).then(() => this.refreshMap(false)).catch(() => {});
+    }
+
+    setTimeout(() => {
+      this.initMapCanvas();
+      if (this.map) this.map.invalidateSize(true);
+      this.refreshMap(true);
+    }, 80);
+
+    setTimeout(() => {
+      if (this.map) this.map.invalidateSize(true);
+    }, 350);
+  },
+
+  async focusShopOnMap(shopId) {
+    const shop = await db.shops.get(Number(shopId));
+    if (!shop) {
+      UI.showToast('Shop not found.', 'warning');
+      return;
+    }
+    const lat = parseFloat(shop.lat);
+    const lng = parseFloat(shop.lng);
+    if (isNaN(lat) || isNaN(lng) || lat === 0 || lng === 0) {
+      UI.showToast(`"${shop.name}" has no GPS yet. Tap to pin it on the map!`, 'info');
+      this.openLocationPicker(shop.id);
+      return;
+    }
+
+    // Ensure route filter won't hide the focused shop
+    if (this.activeRouteId !== 'all' && String(this.activeRouteId) !== String(shop.routeId)) {
+      this.activeRouteId = 'all';
+      const routeSel = document.getElementById('map-route-filter');
+      if (routeSel) routeSel.value = 'all';
+    }
+    if (this.isManagementUser() && this.activeRepAutoRoute && String(this.activeRepAutoRoute) !== String(shop.routeId)) {
+      this.activeRepAutoRoute = null;
+      this.activeRepId = 'all';
+      const repSel = document.getElementById('map-rep-filter');
+      if (repSel) repSel.value = 'all';
+    }
+
+    UI.switchTab('map');
+    setTimeout(async () => {
+      this.initMapCanvas();
+      if (this.map) this.map.invalidateSize(true);
+      await this.refreshMap(false);
+      if (this.map) {
+        this.map.flyTo([lat, lng], 17, { animate: true, duration: 0.9 });
+        const marker = this.shopMarkersMap[shop.id];
+        if (marker) setTimeout(() => marker.openPopup(), 450);
+      }
+      UI.showToast(`📍 Showing: ${shop.name}`, 'success');
+    }, 220);
   },
 
   async populateFilters() {
@@ -26036,30 +26976,29 @@ const MapView = {
             users = users.filter(u => repIdSet.has(Number(u.id)));
           }
         }
-        const fieldRoles = ['rep', 'delivery', 'supervisor', 'asm', 'sm', 'admin'];
+        const fieldRoles = ['rep', 'delivery'];
+        const nonFieldNames = new Set(users.filter(u => !fieldRoles.includes(u.role)).map(u => String(u.username || '').toLowerCase()));
         let reps = users.filter(u => fieldRoles.includes(u.role));
 
-        /* Also check if any additional reps exist in db.repLocations */
+        /* Also check if any additional rep/delivery entries exist in db.repLocations */
         if (db.repLocations) {
           try {
             const rawLocs = await db.repLocations.toArray();
             rawLocs.forEach(loc => {
-              const exists = reps.some(r => String(r.id) === String(loc.repId) || (r.username && loc.repUsername && r.username.toLowerCase() === loc.repUsername.toLowerCase()));
+              const roleOk = loc.role ? fieldRoles.includes(loc.role) : false;
+              const uname = String(loc.repUsername || '').toLowerCase();
+              if (!roleOk || (uname && nonFieldNames.has(uname))) return;
+              const exists = reps.some(r => String(r.id) === String(loc.repId) || (r.username && uname && r.username.toLowerCase() === uname));
               if (!exists && (loc.repUsername || loc.repName)) {
-                reps.push({ id: loc.repId || loc.id, username: loc.repUsername, fullName: loc.repName || loc.repUsername, role: loc.role || 'rep' });
+                reps.push({ id: loc.repId || loc.id, username: loc.repUsername, fullName: loc.repName || loc.repUsername, role: loc.role });
               }
             });
           } catch(e) {}
         }
 
-        let html = '<option value="all">👥 All Field Staff (සියලුම ක්ෂේත්‍ර කණ්ඩායම)</option>';
+        let html = '<option value="all">👥 All Reps & Delivery (රෙප් සහ බෙදාහැරීම්)</option>';
         reps.forEach(r => {
-          let roleLabel = 'Rep';
-          if (r.role === 'delivery') roleLabel = 'Delivery';
-          else if (r.role === 'supervisor') roleLabel = 'Supervisor';
-          else if (r.role === 'asm') roleLabel = 'ASM';
-          else if (r.role === 'sm') roleLabel = 'SM';
-          else if (r.role === 'admin') roleLabel = 'Admin';
+          const roleLabel = r.role === 'delivery' ? 'Delivery' : 'Rep';
           html += `<option value="${r.id}">${r.fullName || r.username} (${roleLabel})</option>`;
         });
         repSelect.innerHTML = html;
@@ -26144,9 +27083,11 @@ const MapView = {
       if (this.currentUserCircle) {
         this.currentUserCircle.setLatLng([pos.lat, pos.lng]);
         if (pos.accuracy) {
-          this.currentUserCircle.setRadius(Math.min(pos.accuracy, 100));
+          this.currentUserCircle.setRadius(Math.min(pos.accuracy, 150));
         }
       }
+    } else if (this.map && this.userLocationLayer && (this.isRepUser() || this.isDeliveryUser())) {
+      this.drawCurrentUserLocation();
     }
   },
 
@@ -26485,10 +27426,14 @@ const MapView = {
       pendingPill.className = pendingCount === 0 ? 'text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-lg' : 'text-[11px] font-black text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-lg';
     }
 
+    /* Draw Delivery Driver's own live GPS trail */
+    await this.drawRepTrail(String(Auth.currentUser?.id || 1), '#0284c7');
+
     this.populateDeliveryDropsSelect(deliveryStops);
     this.updateKpiCounters(deliveredCount, pendingCount, deliveryStops.length, noGpsCount);
 
-    if (forceFit || !this.initialFitDone) {
+    const mapVisible = document.getElementById('tab-map') && !document.getElementById('tab-map').classList.contains('hidden');
+    if (mapVisible && (forceFit || !this.initialFitDone)) {
       if (bounds.length > 0 && this.map) {
         try {
           this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
@@ -26521,8 +27466,15 @@ const MapView = {
      ═════════════════════════════════════════════════════════════════════════ */
   async renderRepRouteMap(forceFit = false) {
     const repRouteInfo = this.getRepActiveRoute();
-    if (repRouteInfo && repRouteInfo.id) {
+    const userAssignedIds = (Auth.currentUser && Array.isArray(Auth.currentUser.assignedRouteIds) && Auth.currentUser.assignedRouteIds.length > 0)
+      ? Auth.currentUser.assignedRouteIds.map(String)
+      : (Auth.currentUser && Auth.currentUser.assignedRouteId ? [String(Auth.currentUser.assignedRouteId)] : []);
+
+    const hasLockedSession = (typeof RouteSession !== 'undefined' && RouteSession.isRouteActive && RouteSession.isRouteActive());
+    if (hasLockedSession && repRouteInfo && repRouteInfo.id) {
       this.activeRouteId = String(repRouteInfo.id);
+    } else if (this.activeRouteId === 'all' && userAssignedIds.length === 1) {
+      this.activeRouteId = userAssignedIds[0];
     }
     this.activeRepId = String(Auth.currentUser?.id || 1);
 
@@ -26534,8 +27486,12 @@ const MapView = {
     this.shopsCache = shops;
 
     let filteredShops = this.shopsCache;
-    if (this.activeRouteId !== 'all') {
+    if (hasLockedSession && repRouteInfo && repRouteInfo.id) {
+      filteredShops = filteredShops.filter(s => String(s.routeId) === String(repRouteInfo.id) || String(s.repId) === String(this.activeRepId));
+    } else if (this.activeRouteId !== 'all') {
       filteredShops = filteredShops.filter(s => String(s.routeId) === String(this.activeRouteId));
+    } else if (userAssignedIds.length > 0) {
+      filteredShops = filteredShops.filter(s => userAssignedIds.includes(String(s.routeId)) || String(s.repId) === String(this.activeRepId));
     }
 
     const rawSales = await db.sales.toArray();
@@ -26548,7 +27504,7 @@ const MapView = {
       this.salesTodayCache = this.salesTodayCache.filter(s => String(s.repId) === String(this.activeRepId));
     }
 
-    const rawVisits = await db.gpsVisits.toArray();
+    const rawVisits = db.gpsVisits ? await db.gpsVisits.toArray() : [];
     const allVisits = filterByTenant(rawVisits);
     const todayVisits = allVisits.filter(v => v.date === dateStr);
 
@@ -26691,7 +27647,8 @@ const MapView = {
 
     this.updateKpiCounters(billedCount + closedCount + noOrderCount, pendingCount, filteredShops.length, noGpsCount);
 
-    if (forceFit || !this.initialFitDone) {
+    const mapVisible = document.getElementById('tab-map') && !document.getElementById('tab-map').classList.contains('hidden');
+    if (mapVisible && (forceFit || !this.initialFitDone)) {
       if (bounds.length > 0 && this.map) {
         try {
           this.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
@@ -26936,7 +27893,8 @@ const MapView = {
     this.currentBounds = bounds;
     this.updateKpiCounters(visitedCount, pendingCount, filteredShops.length, noGpsCount);
 
-    if (forceFit || !this.initialFitDone) {
+    const mapVisible = document.getElementById('tab-map') && !document.getElementById('tab-map').classList.contains('hidden');
+    if (mapVisible && (forceFit || !this.initialFitDone)) {
       if (bounds.length > 0 && this.map) {
         try {
           this.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
@@ -27053,25 +28011,49 @@ const MapView = {
           users = users.filter(u => repIdSet.has(Number(u.id)));
         }
       }
-      const fieldRoles = ['rep', 'delivery', 'supervisor', 'asm', 'sm', 'admin'];
+      const fieldRoles = ['rep', 'delivery'];
+      const nonFieldUsernames = new Set(users.filter(u => !fieldRoles.includes(u.role)).map(u => String(u.username || '').toLowerCase()));
+      const nonFieldIds = new Set(users.filter(u => !fieldRoles.includes(u.role)).map(u => String(u.id)));
       let repsList = users.filter(u => fieldRoles.includes(u.role));
 
       const getRoleIcon = (role, isAlert) => {
         if (isAlert) return '⚠️';
-        const icons = { rep: '🏍️', delivery: '🚚', supervisor: '📋', asm: '💼', sm: '👔', admin: '👑', superadmin: '⚡' };
-        return icons[role] || '👤';
+        return role === 'delivery' ? '🚚' : '🏍️';
       };
       const getRoleLabel = (role) => {
-        const labels = { rep: 'Sales Rep', delivery: 'Delivery Driver', supervisor: 'Supervisor', asm: 'Area Sales Manager', sm: 'Sales Manager', admin: 'Admin', superadmin: 'Controller' };
-        return labels[role] || role;
+        return role === 'delivery' ? 'Delivery Driver' : 'Sales Rep';
       };
 
       const rawLocations = await db.repLocations.toArray();
-      let allLocations = filterByTenant(rawLocations);
+      // Auto-purge stale admin/superadmin/hr/stores/management entries (e.g. Dilshan) from live tracking collection
+      for (const loc of rawLocations) {
+        const uname = String(loc.repUsername || '').toLowerCase();
+        const isNonFieldDoc = (loc.role && !fieldRoles.includes(loc.role)) ||
+                              (uname && nonFieldUsernames.has(uname)) ||
+                              (loc.repId !== undefined && nonFieldIds.has(String(loc.repId))) ||
+                              uname === 'dilshan' ||
+                              String(loc.repName || '').toLowerCase().includes('dilshan');
+        if (isNonFieldDoc && loc.id && db.repLocations.delete) {
+          db.repLocations.delete(loc.id).catch(() => {});
+        }
+      }
+
+      const isAllowedLoc = (loc) => {
+        if (!loc) return false;
+        const uname = String(loc.repUsername || '').toLowerCase();
+        const rname = String(loc.repName || '').toLowerCase();
+        if (uname === 'dilshan' || rname.includes('dilshan')) return false;
+        if (loc.role && !fieldRoles.includes(loc.role)) return false;
+        if (uname && nonFieldUsernames.has(uname)) return false;
+        if (loc.repId !== undefined && nonFieldIds.has(String(loc.repId))) return false;
+        return fieldRoles.includes(loc.role);
+      };
+
+      let allLocations = filterByTenant(rawLocations).filter(isAllowedLoc);
 
       const knownRepUsernames = new Set(repsList.map(r => String(r.username || '').toLowerCase()));
       const knownRepIds = new Set(repsList.map(r => String(r.id)));
-      rawLocations.forEach(loc => {
+      rawLocations.filter(isAllowedLoc).forEach(loc => {
         const matchesUser = (loc.repId && knownRepIds.has(String(loc.repId))) ||
                             (loc.repUsername && knownRepUsernames.has(String(loc.repUsername).toLowerCase()));
         if ((matchesUser || loc.isOnline) && !allLocations.some(l => l.id === loc.id)) {
@@ -27084,12 +28066,12 @@ const MapView = {
           String(r.id) === String(loc.repId) ||
           (r.username && loc.repUsername && r.username.toLowerCase() === loc.repUsername.toLowerCase())
         );
-        if (!alreadyInList && (loc.repUsername || loc.repName)) {
+        if (!alreadyInList && (loc.repUsername || loc.repName) && fieldRoles.includes(loc.role)) {
           repsList.push({
             id: loc.repId || loc.id,
             username: loc.repUsername || `user_${loc.repId}`,
             fullName: loc.repName || loc.repUsername || 'Field Staff',
-            role: loc.role || 'rep',
+            role: loc.role,
             phone: loc.phone || ''
           });
         }
@@ -27243,7 +28225,9 @@ const MapView = {
 
         const marker = L.marker(repLatLng, { icon: repIcon, zIndexOffset: 1500 }).bindPopup(repPopup);
         this.markersLayer.addLayer(marker);
-        this.repMarkersMap[repUser.id] = marker;
+        this.repMarkersMap[String(repUser.id)] = marker;
+        if (repUser.username) this.repMarkersMap[String(repUser.username).toLowerCase()] = marker;
+        if (repLoc.id) this.repMarkersMap[String(repLoc.id)] = marker;
 
         await this.drawRepTrail(repUser.id, repColor);
       }
@@ -27287,7 +28271,7 @@ const MapView = {
     if (!container) return;
 
     if (!repsList.length) {
-      container.innerHTML = `<div class="col-span-full text-center py-4 text-slate-400 text-xs">No Sales Reps found in database.</div>`;
+      container.innerHTML = `<div class="col-span-full text-center py-4 text-slate-400 text-xs">No Sales Reps or Delivery Drivers active yet.</div>`;
       return;
     }
 
@@ -27439,8 +28423,11 @@ const MapView = {
 
   updateRepLivePosition(repData) {
     if (!this.map || !repData) return;
+    if (repData.role && repData.role !== 'rep' && repData.role !== 'delivery') return;
 
-    const marker = this.repMarkersMap[repData.repId];
+    const marker = this.repMarkersMap[String(repData.repId)] ||
+      (repData.repUsername && this.repMarkersMap[String(repData.repUsername).toLowerCase()]) ||
+      (repData.id && this.repMarkersMap[String(repData.id)]);
     if (marker && repData.lat && repData.lng && Number(repData.lat) !== 0) {
       marker.setLatLng([Number(repData.lat), Number(repData.lng)]);
     }
@@ -27522,7 +28509,6 @@ const MapView = {
     if (coordsMap[key] && this.map) {
       const [lat, lng] = coordsMap[key];
       this.map.flyTo([lat, lng], 15, { animate: true, duration: 1.2 });
-      GPS.setManualPosition(lat, lng, townName);
       UI.showToast(`📍 Map centered on ${townName.toUpperCase()}!`, 'success');
       return true;
     }
@@ -27572,8 +28558,8 @@ const MapView = {
   async centerToRep() {
     try {
       const rawReps = await db.repLocations.toArray();
-      const allReps = filterByTenant(rawReps);
-      const rep = allReps[0];
+      const allReps = filterByTenant(rawReps).filter(r => r.role === 'rep' || r.role === 'delivery');
+      const rep = allReps.find(r => r.lat && r.lng && Number(r.lat) !== 0);
       if (rep && rep.lat && rep.lng && this.map) {
         this.map.flyTo([Number(rep.lat), Number(rep.lng)], 16, { animate: true });
       } else {
@@ -27605,18 +28591,38 @@ const MapView = {
     }
   },
 
+  _pickerModalMode: false,
+
+  openModalCoordsPicker() {
+    this._pickerModalMode = true;
+    this.pickerSelectedShopId = null;
+    const modalLat = parseFloat(document.getElementById('shop-modal-lat')?.value);
+    const modalLng = parseFloat(document.getElementById('shop-modal-lng')?.value);
+    const initLat = (!isNaN(modalLat) && modalLat !== 0) ? modalLat : (GPS.currentPos?.lat || 8.0886);
+    const initLng = (!isNaN(modalLng) && modalLng !== 0) ? modalLng : (GPS.currentPos?.lng || 80.4578);
+    this._initPickerWithCoords(initLat, initLng, (!isNaN(modalLat) && modalLat !== 0) ? 17 : 14);
+  },
+
   openLocationPicker(shopId) {
+    this._pickerModalMode = false;
     this.pickerSelectedShopId = Number(shopId);
     UI.openModal('modal-map-picker');
 
     setTimeout(async () => {
-      const canvas = document.getElementById('picker-map-canvas');
-      if (!canvas) return;
-
       const shop = await db.shops.get(Number(shopId));
       const defaultLat = (shop && shop.lat) ? Number(shop.lat) : (GPS.currentPos?.lat || 8.0886);
       const defaultLng = (shop && shop.lng) ? Number(shop.lng) : (GPS.currentPos?.lng || 80.4578);
       const defaultZoom = (shop && shop.lat) ? 17 : 14;
+      this._initPickerWithCoords(defaultLat, defaultLng, defaultZoom, true);
+    }, 150);
+  },
+
+  _initPickerWithCoords(defaultLat, defaultLng, defaultZoom = 15, alreadyOpen = false) {
+    if (!alreadyOpen) UI.openModal('modal-map-picker');
+
+    setTimeout(() => {
+      const canvas = document.getElementById('picker-map-canvas');
+      if (!canvas || typeof L === 'undefined') return;
 
       if (!this.pickerMap) {
         this.pickerMap = L.map('picker-map-canvas', { maxZoom: 22 }).setView([defaultLat, defaultLng], defaultZoom);
@@ -27643,8 +28649,9 @@ const MapView = {
         this.pickerMarker.setLatLng([defaultLat, defaultLng]);
       }
 
+      setTimeout(() => { if (this.pickerMap) this.pickerMap.invalidateSize(true); }, 250);
       this.updatePickerInputs(defaultLat, defaultLng);
-    }, 200);
+    }, 180);
   },
 
   updatePickerInputs(lat, lng) {
@@ -27655,8 +28662,6 @@ const MapView = {
   },
 
   async savePickerLocation() {
-    if (!this.pickerSelectedShopId) return;
-
     const lat = Number(document.getElementById('picker-lat')?.value);
     const lng = Number(document.getElementById('picker-lng')?.value);
 
@@ -27664,6 +28669,24 @@ const MapView = {
       UI.showToast('Please select a valid location on map', 'warning');
       return;
     }
+
+    if (this._pickerModalMode) {
+      const latEl = document.getElementById('shop-modal-lat');
+      const lngEl = document.getElementById('shop-modal-lng');
+      const statusEl = document.getElementById('shop-modal-gps-status');
+      if (latEl) latEl.value = lat.toFixed(7);
+      if (lngEl) lngEl.value = lng.toFixed(7);
+      if (statusEl) {
+        statusEl.textContent = `✅ Map pin set: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        statusEl.className = 'text-[10px] text-emerald-700 font-bold';
+      }
+      this._pickerModalMode = false;
+      UI.closeModal('modal-map-picker');
+      UI.showToast('📍 Location pinned! Now tap Save Shop Details.', 'success');
+      return;
+    }
+
+    if (!this.pickerSelectedShopId) return;
 
     try {
       await db.shops.update(this.pickerSelectedShopId, {
@@ -27674,11 +28697,11 @@ const MapView = {
       });
 
       UI.closeModal('modal-map-picker');
-      UI.showToast('📍 Shop location pinned & saved!', 'success');
+      UI.showToast('📍 Shop location pinned & saved on Map!', 'success');
       if (typeof SoundFX !== 'undefined') SoundFX.play('shop');
 
       if (typeof Shops !== 'undefined' && Shops.loadShops) Shops.loadShops();
-      this.refreshMap(false);
+      this.refreshMap(true);
     } catch (e) {
       UI.showToast('Error saving location: ' + e.message, 'error');
     }
@@ -28887,6 +29910,9 @@ const Shops = {
                 </div>
                 <div class="flex items-center gap-1">
                   ${shop.lat && shop.lng ? `
+                    <button onclick="MapView.focusShopOnMap(${shop.id})" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold rounded-xl border border-indigo-200 flex items-center gap-1 active:scale-95 transition-all" title="Show on Live Map">
+                      🗺️ Map
+                    </button>
                     <button onclick="GPS.navigateToShop(${shop.id})" class="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-bold rounded-xl border border-sky-200 flex items-center gap-1 active:scale-95 transition-all" title="Turn-by-turn Navigation">
                       🧭 Navigate (පාර)
                     </button>
@@ -28993,15 +30019,29 @@ const Shops = {
     if (latEl) latEl.value = shop ? (shop.lat || '') : '';
     if (lngEl) lngEl.value = shop ? (shop.lng || '') : '';
 
-    // Auto-fetch GPS in background for new shop ONLY for field mobile reps/delivery with real GPS (never desktop PC IP)
-    const isFieldRole = (typeof Auth !== 'undefined' && Auth.currentUser && (Auth.currentUser.role === 'rep' || Auth.currentUser.role === 'delivery'));
-    if (!shop && typeof GPS !== 'undefined' && isFieldRole) {
+    const gpsStatusEl = document.getElementById('shop-modal-gps-status');
+    if (gpsStatusEl) {
+      if (shop && shop.lat && shop.lng) {
+        gpsStatusEl.textContent = `✅ Saved GPS: ${Number(shop.lat).toFixed(5)}, ${Number(shop.lng).toFixed(5)}`;
+        gpsStatusEl.className = 'text-[10px] text-emerald-700 font-bold';
+      } else {
+        gpsStatusEl.textContent = '📡 Tap Grab GPS or Pick Map so this shop appears on the Live Map';
+        gpsStatusEl.className = 'text-[10px] text-amber-700 font-semibold';
+      }
+    }
+
+    // Auto-fetch GPS in background for new shop (all roles, ignoring ultra-coarse desktop IP fallback)
+    if (!shop && typeof GPS !== 'undefined') {
       GPS.getCurrentPosition().then(pos => {
         if (!pos || !pos.lat || !pos.lng) return;
-        const isColombo = (pos.lat >= 6.8 && pos.lat <= 7.15 && pos.lng >= 79.75 && pos.lng <= 80.05 && (pos.accuracy || 0) > 300);
-        if (isColombo) return;
+        const isCoarseIp = (pos.lat >= 6.8 && pos.lat <= 7.15 && pos.lng >= 79.75 && pos.lng <= 80.05 && (pos.accuracy || 0) > 2000 && !pos.isManual);
+        if (isCoarseIp) return;
         if (latEl && !latEl.value) latEl.value = Number(pos.lat).toFixed(7);
         if (lngEl && !lngEl.value) lngEl.value = Number(pos.lng).toFixed(7);
+        if (gpsStatusEl && (!latEl.value || Number(latEl.value) === Number(Number(pos.lat).toFixed(7)))) {
+          gpsStatusEl.textContent = `✅ GPS Ready: ${Number(pos.lat).toFixed(5)}, ${Number(pos.lng).toFixed(5)} (±${pos.accuracy || '?'}m)`;
+          gpsStatusEl.className = 'text-[10px] text-emerald-700 font-bold';
+        }
       }).catch(() => {});
     }
     if (shop && shop.routeId && routeSelect) {
@@ -29062,6 +30102,49 @@ const Shops = {
     UI.openModal('modal-view-photo');
   },
 
+  async grabCurrentGpsForModal() {
+    const latEl = document.getElementById('shop-modal-lat');
+    const lngEl = document.getElementById('shop-modal-lng');
+    const statusEl = document.getElementById('shop-modal-gps-status');
+
+    if (typeof GPS === 'undefined' || !navigator.geolocation) {
+      UI.showToast('GPS not supported on this device. Use Pick Map instead.', 'warning');
+      return;
+    }
+
+    if (statusEl) {
+      statusEl.textContent = '📡 Getting live GPS location...';
+      statusEl.className = 'text-[10px] text-blue-700 font-bold';
+    }
+    UI.showToast('📡 Getting live GPS location...', 'info');
+
+    try {
+      const pos = await GPS.requestImmediateFix();
+      if (!pos || !pos.lat || !pos.lng) {
+        if (statusEl) {
+          statusEl.textContent = '⚠️ Could not get GPS. Enable Location or tap Pick Map.';
+          statusEl.className = 'text-[10px] text-rose-600 font-bold';
+        }
+        UI.showToast('GPS signal not found. Enable Location or use Pick Map.', 'warning');
+        return;
+      }
+      if (latEl) latEl.value = Number(pos.lat).toFixed(7);
+      if (lngEl) lngEl.value = Number(pos.lng).toFixed(7);
+      if (statusEl) {
+        statusEl.textContent = `✅ GPS Locked: ${Number(pos.lat).toFixed(5)}, ${Number(pos.lng).toFixed(5)} (±${pos.accuracy || '?'}m)`;
+        statusEl.className = 'text-[10px] text-emerald-700 font-bold';
+      }
+      UI.showToast(`📍 GPS Captured! ±${pos.accuracy || '?'}m`, 'success');
+      if (typeof SoundFX !== 'undefined') SoundFX.play('shop');
+    } catch (e) {
+      if (statusEl) {
+        statusEl.textContent = '⚠️ GPS failed — tap Pick Map to pin manually.';
+        statusEl.className = 'text-[10px] text-rose-600 font-bold';
+      }
+      UI.showToast('Could not read GPS: ' + e.message, 'warning');
+    }
+  },
+
   async editShop(id) {
     const shop = await db.shops.get(id);
     if (shop) this.openShopModal(shop);
@@ -29102,14 +30185,23 @@ const Shops = {
       let repId = currentUser ? currentUser.id : null;
       let repName = currentUser ? (currentUser.fullName || currentUser.username) : '';
 
-      // Fallback to live GPS ONLY for field reps/delivery with real GPS (never desktop ISP)
-      const isFieldUser = (currentUser && (currentUser.role === 'rep' || currentUser.role === 'delivery'));
-      if ((!latVal || !lngVal) && typeof GPS !== 'undefined' && GPS.currentPos && isFieldUser) {
-        const cp = GPS.currentPos;
-        const isColombo = (cp.lat >= 6.8 && cp.lat <= 7.15 && cp.lng >= 79.75 && cp.lng <= 80.05 && (cp.accuracy || 0) > 300);
-        if (!isColombo) {
-          latVal = Number(cp.lat.toFixed(7));
-          lngVal = Number(cp.lng.toFixed(7));
+      // Fallback to live GPS when creating/editing without coordinates (skip only ultra-coarse >2000m desktop IP)
+      if ((!latVal || !lngVal) && typeof GPS !== 'undefined') {
+        let cp = GPS.currentPos;
+        if (!cp || !cp.lat || !cp.lng) {
+          try {
+            cp = await Promise.race([
+              GPS.getCurrentPosition(),
+              new Promise(resolve => setTimeout(() => resolve(null), 3500))
+            ]);
+          } catch (e) { cp = null; }
+        }
+        if (cp && cp.lat && cp.lng) {
+          const isCoarseIp = (cp.lat >= 6.8 && cp.lat <= 7.15 && cp.lng >= 79.75 && cp.lng <= 80.05 && (cp.accuracy || 0) > 2000 && !cp.isManual);
+          if (!isCoarseIp) {
+            latVal = Number(Number(cp.lat).toFixed(7));
+            lngVal = Number(Number(cp.lng).toFixed(7));
+          }
         }
       }
 
@@ -29205,9 +30297,17 @@ const Shops = {
       UI.closeModal('modal-shop-form');
       this.loadShops();
 
-      // Refresh MapView in background
+      // Refresh MapView so newly added shop appears immediately on the map
       if (typeof MapView !== 'undefined' && MapView.refreshMap) {
-        MapView.refreshMap();
+        if (latVal && lngVal) {
+          await MapView.refreshMap(true);
+          if (State.activeTab === 'map' && MapView.focusShopOnMap && savedShopId) {
+            MapView.focusShopOnMap(savedShopId);
+          }
+        } else {
+          await MapView.refreshMap(false);
+          UI.showToast('ℹ️ Shop saved without GPS. Tap "Map" button on the shop card to pin it on the map!', 'warning');
+        }
       }
 
       // Refresh POS cache and auto-select shop if in POS
@@ -35890,6 +36990,18 @@ const Settings = {
 
       this.updateLogoPreview();
 
+      // Sync HR Department module toggle from Firestore / localStorage
+      try {
+        if (typeof db !== 'undefined' && db.systemSettings) {
+          const hrRec = await db.systemSettings.get('hr_module');
+          if (hrRec && typeof hrRec.enabled === 'boolean') {
+            localStorage.setItem('pos_hr_enabled', hrRec.enabled ? 'true' : 'false');
+          }
+        }
+      } catch (e) {}
+      this.syncHRModuleToggleUI();
+      if (typeof Auth !== 'undefined' && Auth.applyRoleRestrictions) Auth.applyRoleRestrictions();
+
       // Load Role Permissions Panel
       this.renderPermissionsPanel();
     } catch (err) {
@@ -35993,6 +37105,29 @@ const Settings = {
     `;
 
     container.innerHTML = html;
+  },
+
+  syncHRModuleToggleUI() {
+    const enabled = (typeof Auth !== 'undefined' && Auth.isHREnabled) ? Auth.isHREnabled() : false;
+    const toggleEl = document.getElementById('sett-hr-module-toggle');
+    const statusEl = document.getElementById('sett-hr-module-status');
+    if (toggleEl) toggleEl.checked = enabled;
+    if (statusEl) {
+      if (enabled) {
+        statusEl.textContent = 'Status: Enabled (ON) — HR & Payroll is visible across the system';
+        statusEl.className = 'text-[11px] font-bold px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800';
+      } else {
+        statusEl.textContent = 'Status: Hidden (OFF) — Tick ON above to enable HR & Payroll';
+        statusEl.className = 'text-[11px] font-bold px-3 py-1.5 rounded-xl bg-white/80 border border-slate-200 text-slate-600';
+      }
+    }
+  },
+
+  async toggleHRModule(enabled) {
+    if (typeof Auth !== 'undefined' && Auth.setHREnabled) {
+      await Auth.setHREnabled(Boolean(enabled));
+    }
+    this.syncHRModuleToggleUI();
   },
 
   togglePermission(key, value) {
