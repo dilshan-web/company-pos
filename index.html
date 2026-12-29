@@ -28362,11 +28362,9 @@ const MapView = {
       const usedCoords = [];
       for (let i = 0; i < targetReps.length; i++) {
         const repUser = targetReps[i];
-
-        const isCurrentViewingAdmin = !this.isRepUser() && !this.isDeliveryUser() &&
-          (String(repUser.id) === String(Auth.currentUser?.id) ||
-           (repUser.username && Auth.currentUser?.username && repUser.username.toLowerCase() === Auth.currentUser.username.toLowerCase()));
-        if (isCurrentViewingAdmin) continue;
+        try {
+        // Note: repsList is already strictly filtered to fieldRoles ('rep', 'delivery').
+        // Never skip by matching Admin ID/username, otherwise a Rep sharing an ID with Admin disappears from the map!
 
         let repLoc = resolveRepLoc(repUser);
 
@@ -28509,9 +28507,12 @@ const MapView = {
         }
 
         await this.drawRepTrail(repUser.id, repColor);
+        } catch (repErr) {
+          console.warn('[MapView] Error rendering marker for field staff:', repUser?.fullName || repUser?.username, repErr);
+        }
       }
 
-      await this.renderRepFleetCards(repsList, locMap);
+      await this.renderRepFleetCards(repsList, locMap, resolveRepLoc);
     } catch (e) {
       console.warn('[MapView] Error drawing rep locations:', e);
     }
@@ -28545,7 +28546,7 @@ const MapView = {
     } catch (e) {}
   },
 
-  async renderRepFleetCards(repsList, locMap) {
+  async renderRepFleetCards(repsList, locMap, resolveRepLocFn = null) {
     const container = document.getElementById('map-rep-fleet-cards-container');
     if (!container) return;
 
@@ -28557,8 +28558,8 @@ const MapView = {
     let html = '';
     for (let i = 0; i < repsList.length; i++) {
       const rep = repsList[i];
-      let loc = locMap[String(rep.id)] || locMap[`rep_id_${String(rep.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`];
-      if (!loc && rep.username) {
+      let loc = resolveRepLocFn ? resolveRepLocFn(rep) : (locMap[String(rep.id)] || locMap[`rep_id_${String(rep.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`]);
+      if (!loc && !resolveRepLocFn && rep.username) {
         const cand = locMap[String(rep.username).toLowerCase()];
         if (cand && (!cand.repId || String(cand.repId) === String(rep.id))) loc = cand;
       }
